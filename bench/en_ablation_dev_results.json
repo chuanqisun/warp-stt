@@ -1,0 +1,695 @@
+[
+  {
+    "label": "0. Baseline Multilingual (V=8192, 16.9MB)",
+    "wer": 14.6,
+    "edits": 267,
+    "words": 1829,
+    "totalMs": 2574,
+    "encMs": 1025,
+    "decMs": 1531,
+    "rtf": 250.6,
+    "tps": 1826,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 25,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 52,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 56,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 52,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 82,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "1. Vocab V=6720 (-0.39MB emb)",
+    "wer": 14.71,
+    "edits": 269,
+    "words": 1829,
+    "totalMs": 2500,
+    "encMs": 1005,
+    "decMs": 1478,
+    "rtf": 258,
+    "tps": 1896,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 25,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 54,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 56,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 52,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 82,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "1. Vocab V=5632 (-0.68MB emb)",
+    "wer": 14.87,
+    "edits": 272,
+    "words": 1829,
+    "totalMs": 2608,
+    "encMs": 1066,
+    "decMs": 1523,
+    "rtf": 247.3,
+    "tps": 1840,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 26,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 54,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 56,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 54,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 82,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "1. Vocab V=4864 (-0.88MB emb)",
+    "wer": 15.09,
+    "edits": 276,
+    "words": 1829,
+    "totalMs": 2559,
+    "encMs": 1052,
+    "decMs": 1489,
+    "rtf": 252,
+    "tps": 1881,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 30,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 54,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 56,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 53,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 83,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "1. Vocab V=4096 (-1.08MB emb)",
+    "wer": 17.17,
+    "edits": 314,
+    "words": 1829,
+    "totalMs": 2599,
+    "encMs": 1055,
+    "decMs": 1525,
+    "rtf": 248.2,
+    "tps": 1847,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 42,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 62,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 55,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 63,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 92,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "1. Vocab V=3584 (-1.22MB emb)",
+    "wer": 18.81,
+    "edits": 344,
+    "words": 1829,
+    "totalMs": 2620,
+    "encMs": 1061,
+    "decMs": 1541,
+    "rtf": 246.2,
+    "tps": 1839,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 50,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 69,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 57,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 69,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 99,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "1. Vocab V=3072 (-1.35MB emb)",
+    "wer": 20.61,
+    "edits": 377,
+    "words": 1829,
+    "totalMs": 2733,
+    "encMs": 1072,
+    "decMs": 1644,
+    "rtf": 236,
+    "tps": 1758,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 61,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 76,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 62,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 77,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 101,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "1. Vocab V=2560 (-1.49MB emb)",
+    "wer": 23.13,
+    "edits": 423,
+    "words": 1829,
+    "totalMs": 2768,
+    "encMs": 1061,
+    "decMs": 1690,
+    "rtf": 233,
+    "tps": 1737,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 84,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 79,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 61,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 92,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 107,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "1b. Emb CQ4->CQ2 (V=8192, -1.05MB)",
+    "wer": 17.06,
+    "edits": 312,
+    "words": 1829,
+    "totalMs": 2805,
+    "encMs": 1058,
+    "decMs": 1730,
+    "rtf": 229.9,
+    "tps": 1611,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 34,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 55,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 54,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 71,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 98,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "1b. Emb CQ4->CQ2 + V=4096 (-1.62MB)",
+    "wer": 18.86,
+    "edits": 345,
+    "words": 1829,
+    "totalMs": 2715,
+    "encMs": 1061,
+    "decMs": 1637,
+    "rtf": 237.6,
+    "tps": 1719,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 46,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 58,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 56,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 80,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 105,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "2a. Drop 3-gram tabs 2,3 (-2.51MB)",
+    "wer": 15.31,
+    "edits": 280,
+    "words": 1829,
+    "totalMs": 2703,
+    "encMs": 1064,
+    "decMs": 1623,
+    "rtf": 238.6,
+    "tps": 1714,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 28,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 56,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 57,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 58,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 81,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "2a. Drop 2nd hash head 1,3 (-2.51MB)",
+    "wer": 15.09,
+    "edits": 276,
+    "words": 1829,
+    "totalMs": 2701,
+    "encMs": 1056,
+    "decMs": 1629,
+    "rtf": 238.8,
+    "tps": 1709,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 25,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 57,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 57,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 50,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 87,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "2a. Drop Site 0 L3 only (-2.51MB)",
+    "wer": 14.82,
+    "edits": 271,
+    "words": 1829,
+    "totalMs": 2722,
+    "encMs": 1067,
+    "decMs": 1638,
+    "rtf": 237,
+    "tps": 1715,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 26,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 55,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 58,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 56,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 76,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "2a. Drop Site 0 3-gram only (-1.25MB)",
+    "wer": 15.2,
+    "edits": 278,
+    "words": 1829,
+    "totalMs": 2728,
+    "encMs": 1096,
+    "decMs": 1615,
+    "rtf": 236.5,
+    "tps": 1723,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 29,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 53,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 59,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 55,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 82,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "2b. 1-bit Engram ALL 8 tabs (-2.51MB)",
+    "wer": 15.64,
+    "edits": 286,
+    "words": 1829,
+    "totalMs": 2677,
+    "encMs": 1063,
+    "decMs": 1598,
+    "rtf": 240.9,
+    "tps": 1749,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 29,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 54,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 60,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 58,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 85,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "2b. 1-bit Engram 3-gram only (-1.25MB)",
+    "wer": 15.25,
+    "edits": 279,
+    "words": 1829,
+    "totalMs": 2679,
+    "encMs": 1065,
+    "decMs": 1599,
+    "rtf": 240.7,
+    "tps": 1751,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 28,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 55,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 55,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 58,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 83,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "2c. ReHash M=9216 CQ2 (-2.51MB)",
+    "wer": 15.53,
+    "edits": 284,
+    "words": 1829,
+    "totalMs": 2668,
+    "encMs": 1053,
+    "decMs": 1597,
+    "rtf": 241.8,
+    "tps": 1740,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 27,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 59,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 58,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 53,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 87,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "2c. ReHash M=6144 CQ2 (-3.34MB)",
+    "wer": 15.25,
+    "edits": 279,
+    "words": 1829,
+    "totalMs": 2714,
+    "encMs": 1051,
+    "decMs": 1646,
+    "rtf": 237.7,
+    "tps": 1683,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 29,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 55,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 56,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 51,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 88,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "2c. ReHash M=4608 CQ2 (-3.76MB)",
+    "wer": 16.07,
+    "edits": 294,
+    "words": 1829,
+    "totalMs": 2783,
+    "encMs": 1084,
+    "decMs": 1684,
+    "rtf": 231.7,
+    "tps": 1653,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 33,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 60,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 60,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 53,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 88,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "2c. ReHash M=9216 1-bit (-3.76MB)",
+    "wer": 15.91,
+    "edits": 291,
+    "words": 1829,
+    "totalMs": 2706,
+    "encMs": 1059,
+    "decMs": 1632,
+    "rtf": 238.4,
+    "tps": 1702,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 29,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 63,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 59,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 55,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 85,
+        "w": 329
+      }
+    }
+  },
+  {
+    "label": "3. HadaMLP FP16->INT8 (-0.35MB)",
+    "wer": 15.2,
+    "edits": 278,
+    "words": 1829,
+    "totalMs": 2706,
+    "encMs": 1082,
+    "decMs": 1608,
+    "rtf": 238.3,
+    "tps": 1735,
+    "perDom": {
+      "ls_dev_clean": {
+        "e": 28,
+        "w": 491
+      },
+      "ls_dev_other": {
+        "e": 51,
+        "w": 377
+      },
+      "ami_dev": {
+        "e": 57,
+        "w": 287
+      },
+      "earnings22_dev": {
+        "e": 57,
+        "w": 345
+      },
+      "ps_dev": {
+        "e": 85,
+        "w": 329
+      }
+    }
+  }
+]

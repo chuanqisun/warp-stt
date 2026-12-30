@@ -1,0 +1,194 @@
+[
+  {
+    "id": "clean_00",
+    "split": "clean",
+    "file": "clean_00.wav",
+    "sr": 16000,
+    "dur": 3.5,
+    "text": "CONCORD RETURNED TO ITS PLACE AMIDST THE TENTS"
+  },
+  {
+    "id": "clean_01",
+    "split": "clean",
+    "file": "clean_01.wav",
+    "sr": 16000,
+    "dur": 14.22,
+    "text": "THE ENGLISH FORWARDED TO THE FRENCH BASKETS OF FLOWERS OF WHICH THEY HAD MADE A PLENTIFUL PROVISION TO GREET THE ARRIVAL OF THE YOUNG PRINCESS THE FRENCH IN RETURN INVITED THE ENGLISH TO A SUPPER WHICH WAS TO BE GIVEN THE NEXT DAY"
+  },
+  {
+    "id": "clean_02",
+    "split": "clean",
+    "file": "clean_02.wav",
+    "sr": 16000,
+    "dur": 5.03,
+    "text": "CONGRATULATIONS WERE POURED IN UPON THE PRINCESS EVERYWHERE DURING HER JOURNEY"
+  },
+  {
+    "id": "clean_03",
+    "split": "clean",
+    "file": "clean_03.wav",
+    "sr": 16000,
+    "dur": 23.32,
+    "text": "FROM THE RESPECT PAID HER ON ALL SIDES SHE SEEMED LIKE A QUEEN AND FROM THE ADORATION WITH WHICH SHE WAS TREATED BY TWO OR THREE SHE APPEARED AN OBJECT OF WORSHIP THE QUEEN MOTHER GAVE THE FRENCH THE MOST AFFECTIONATE RECEPTION FRANCE WAS HER NATIVE COUNTRY AND SHE HAD SUFFERED TOO MUCH UNHAPPINESS IN ENGLAND FOR ENGLAND TO HAVE MADE HER FORGET FRANCE"
+  },
+  {
+    "id": "clean_04",
+    "split": "clean",
+    "file": "clean_04.wav",
+    "sr": 16000,
+    "dur": 11.06,
+    "text": "SHE TAUGHT HER DAUGHTER THEN BY HER OWN AFFECTION FOR IT THAT LOVE FOR A COUNTRY WHERE THEY HAD BOTH BEEN HOSPITABLY RECEIVED AND WHERE A BRILLIANT FUTURE OPENED BEFORE THEM"
+  },
+  {
+    "id": "clean_05",
+    "split": "clean",
+    "file": "clean_05.wav",
+    "sr": 16000,
+    "dur": 13.16,
+    "text": "THE COUNT HAD THROWN HIMSELF BACK ON HIS SEAT LEANING HIS SHOULDERS AGAINST THE PARTITION OF THE TENT AND REMAINED THUS HIS FACE BURIED IN HIS HANDS WITH HEAVING CHEST AND RESTLESS LIMBS"
+  },
+  {
+    "id": "clean_06",
+    "split": "clean",
+    "file": "clean_06.wav",
+    "sr": 16000,
+    "dur": 5.85,
+    "text": "THIS HAS INDEED BEEN A HARASSING DAY CONTINUED THE YOUNG MAN HIS EYES FIXED UPON HIS FRIEND"
+  },
+  {
+    "id": "clean_07",
+    "split": "clean",
+    "file": "clean_07.wav",
+    "sr": 16000,
+    "dur": 3.31,
+    "text": "YOU WILL BE FRANK WITH ME I ALWAYS AM"
+  },
+  {
+    "id": "clean_08",
+    "split": "clean",
+    "file": "clean_08.wav",
+    "sr": 16000,
+    "dur": 4.79,
+    "text": "CAN YOU IMAGINE WHY BUCKINGHAM HAS BEEN SO VIOLENT I SUSPECT"
+  },
+  {
+    "id": "clean_09",
+    "split": "clean",
+    "file": "clean_09.wav",
+    "sr": 16000,
+    "dur": 7.28,
+    "text": "IT IS YOU WHO ARE MISTAKEN RAOUL I HAVE READ HIS DISTRESS IN HIS EYES IN HIS EVERY GESTURE AND ACTION THE WHOLE DAY"
+  },
+  {
+    "id": "clean_10",
+    "split": "clean",
+    "file": "clean_10.wav",
+    "sr": 16000,
+    "dur": 3.04,
+    "text": "I CAN PERCEIVE LOVE CLEARLY ENOUGH"
+  },
+  {
+    "id": "clean_11",
+    "split": "clean",
+    "file": "clean_11.wav",
+    "sr": 16000,
+    "dur": 3.19,
+    "text": "I AM CONVINCED OF WHAT I SAY SAID THE COUNT"
+  },
+  {
+    "id": "other_00",
+    "split": "other",
+    "file": "other_00.wav",
+    "sr": 16000,
+    "dur": 2.1,
+    "text": "I AM FROM THE CUTTER LYING OFF THE COAST"
+  },
+  {
+    "id": "other_01",
+    "split": "other",
+    "file": "other_01.wav",
+    "sr": 16000,
+    "dur": 2.51,
+    "text": "DON'T CRY HE SAID I WAS OBLIGED TO COME"
+  },
+  {
+    "id": "other_02",
+    "split": "other",
+    "file": "other_02.wav",
+    "sr": 16000,
+    "dur": 5.02,
+    "text": "AND AND YOU HAVE NOT FOUND OUT ANYTHING CAME IN QUICK FRIGHTENED TONES"
+  },
+  {
+    "id": "other_03",
+    "split": "other",
+    "file": "other_03.wav",
+    "sr": 16000,
+    "dur": 3.83,
+    "text": "I WISH YOU WOULD BELIEVE ME THAT I AM IN AS GREAT TROUBLE ABOUT IT AS YOU ARE"
+  },
+  {
+    "id": "other_04",
+    "split": "other",
+    "file": "other_04.wav",
+    "sr": 16000,
+    "dur": 3.6,
+    "text": "THAT MY FATHER SIR RISDON GRAEME HAS SMUGGLED GOODS HERE"
+  },
+  {
+    "id": "other_05",
+    "split": "other",
+    "file": "other_05.wav",
+    "sr": 16000,
+    "dur": 3.42,
+    "text": "HE COULD NOT HELP IT HE HATES THE SMUGGLERS YOU SHALL NOT TELL"
+  },
+  {
+    "id": "other_06",
+    "split": "other",
+    "file": "other_06.wav",
+    "sr": 16000,
+    "dur": 3.72,
+    "text": "PRAY PRAY SAY YOU WILL NOT ARCHY WAS SILENT"
+  },
+  {
+    "id": "other_07",
+    "split": "other",
+    "file": "other_07.wav",
+    "sr": 16000,
+    "dur": 7.69,
+    "text": "THEN AS ARCHY STOOD IN THE DARK LITERALLY AGHAST WITH ASTONISHMENT HE HEARD THE FAINT RUSTLING ONCE MORE AND AGAIN ALL WAS SILENT"
+  },
+  {
+    "id": "other_08",
+    "split": "other",
+    "file": "other_08.wav",
+    "sr": 16000,
+    "dur": 14.73,
+    "text": "HE LAUGHED BUT IT WAS A CURIOUS KIND OF LAUGH FULL OF VEXATION INJURED AMOUR PROPRE AS THE FRENCH CALL OUR LOVE OF OUR OWN DIGNITY OF WHICH ARCHIBALD RAYSTOKE IN THE FULL FLUSH OF HIS YOUNG BELIEF IN HIS IMPORTANCE AS A BRITISH OFFICER HAD A PRETTY GOOD STOCK"
+  },
+  {
+    "id": "other_09",
+    "split": "other",
+    "file": "other_09.wav",
+    "sr": 16000,
+    "dur": 3.99,
+    "text": "IT ALL COMES OF DRESSING UP IN THIS STUPID WAY LIKE A ROUGH FISHER LAD"
+  },
+  {
+    "id": "other_10",
+    "split": "other",
+    "file": "other_10.wav",
+    "sr": 16000,
+    "dur": 6.81,
+    "text": "COLD WATER CAME ON THIS IDEA DIRECTLY AS HE RECALLED THE FACT THAT THE DARKNESS WAS INTENSE AND CELIA COULD NOT HAVE SEEN HIM"
+  },
+  {
+    "id": "other_11",
+    "split": "other",
+    "file": "other_11.wav",
+    "sr": 16000,
+    "dur": 2.93,
+    "text": "I'LL SOON SHOW THEM THAT I AM NOT GOING TO BE PLAYED WITH"
+  }
+]

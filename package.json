@@ -1,0 +1,71 @@
+{
+  "name": "whistle-wasm",
+  "version": "0.1.0",
+  "description": "Pure handwritten WebAssembly (WABT) Relaxed-SIMD streaming English ASR engine for Whistle",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "dist-wasm",
+    "README.md"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./engine": {
+      "types": "./dist/engine-entry.d.ts",
+      "import": "./dist/engine-entry.js"
+    },
+    "./streaming": {
+      "types": "./dist/streaming.d.ts",
+      "import": "./dist/streaming.js"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js"
+    },
+    "./audio": {
+      "types": "./dist/audio-capture.d.ts",
+      "import": "./dist/audio-capture.js"
+    },
+    "./wasm/whistle_mt.wasm": "./dist-wasm/whistle_mt.wasm",
+    "./wasm/whistle_st.wasm": "./dist-wasm/whistle_st.wasm"
+  },
+  "scripts": {
+    "build:wasm": "bash scripts/build-wasm.sh",
+    "build:lib": "vite build && tsc --emitDeclarationOnly",
+    "build": "npm run build:wasm && npm run build:lib",
+    "export:en": "python3 scripts/export_en_model.py",
+    "fetch:data": "python3 scripts/fetch_librispeech.py",
+    "fetch:data:diverse": "python3 scripts/fetch_en_diverse.py",
+    "typecheck": "tsc --noEmit && tsc -p demo/tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev:demo": "vite --config demo/vite.config.ts",
+    "build:demo": "tsc -p demo/tsconfig.json --noEmit && vite build --config demo/vite.config.ts",
+    "preview:demo": "vite preview --config demo/vite.config.ts"
+  },
+  "keywords": [
+    "asr",
+    "speech-recognition",
+    "streaming-asr",
+    "webassembly",
+    "wasm",
+    "simd",
+    "wabt",
+    "whistle",
+    "browser-ai"
+  ],
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11",
+    "vitest": "^3.0.4"
+  }
+}

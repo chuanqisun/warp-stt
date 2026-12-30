@@ -1,0 +1,415 @@
+{
+  "dev_hybrid": {
+    "label": "Multilingual 4T Hybrid-B4",
+    "clips": 100,
+    "audioSec": 645,
+    "werAll": 14.6,
+    "edits": 267,
+    "words": 1829,
+    "totalMs": 2561,
+    "encMs": 1010,
+    "decMs": 1538,
+    "meanTtftMs": 11,
+    "rtf": 251.9,
+    "decTps": 1818,
+    "domains": {
+      "ls_dev_clean": {
+        "clips": 20,
+        "wer": 5.09,
+        "edits": 25,
+        "words": 491,
+        "rtf": 241.9
+      },
+      "ls_dev_other": {
+        "clips": 20,
+        "wer": 13.79,
+        "edits": 52,
+        "words": 377,
+        "rtf": 237
+      },
+      "ami_dev": {
+        "clips": 20,
+        "wer": 19.51,
+        "edits": 56,
+        "words": 287,
+        "rtf": 255.9
+      },
+      "earnings22_dev": {
+        "clips": 20,
+        "wer": 15.07,
+        "edits": 52,
+        "words": 345,
+        "rtf": 256.2
+      },
+      "ps_dev": {
+        "clips": 20,
+        "wer": 24.92,
+        "edits": 82,
+        "words": 329,
+        "rtf": 277.1
+      }
+    }
+  },
+  "dev_beam": {
+    "label": "Multilingual 4T Beam-5",
+    "clips": 100,
+    "audioSec": 645,
+    "werAll": 14.98,
+    "edits": 274,
+    "words": 1829,
+    "totalMs": 3500,
+    "encMs": 991,
+    "decMs": 2498,
+    "meanTtftMs": 10.7,
+    "rtf": 184.3,
+    "decTps": 1119,
+    "domains": {
+      "ls_dev_clean": {
+        "clips": 20,
+        "wer": 5.91,
+        "edits": 29,
+        "words": 491,
+        "rtf": 159.6
+      },
+      "ls_dev_other": {
+        "clips": 20,
+        "wer": 13.53,
+        "edits": 51,
+        "words": 377,
+        "rtf": 176.3
+      },
+      "ami_dev": {
+        "clips": 20,
+        "wer": 19.51,
+        "edits": 56,
+        "words": 287,
+        "rtf": 207.5
+      },
+      "earnings22_dev": {
+        "clips": 20,
+        "wer": 15.65,
+        "edits": 54,
+        "words": 345,
+        "rtf": 196.5
+      },
+      "ps_dev": {
+        "clips": 20,
+        "wer": 25.53,
+        "edits": 84,
+        "words": 329,
+        "rtf": 206.2
+      }
+    }
+  },
+  "dev_speculative": {
+    "label": "Multilingual 4T Greedy/Spec",
+    "clips": 100,
+    "audioSec": 645,
+    "werAll": 17.11,
+    "edits": 313,
+    "words": 1829,
+    "totalMs": 2075,
+    "encMs": 1011,
+    "decMs": 1052,
+    "meanTtftMs": 11,
+    "rtf": 310.9,
+    "decTps": 2732,
+    "domains": {
+      "ls_dev_clean": {
+        "clips": 20,
+        "wer": 7.13,
+        "edits": 35,
+        "words": 491,
+        "rtf": 301.4
+      },
+      "ls_dev_other": {
+        "clips": 20,
+        "wer": 16.71,
+        "edits": 63,
+        "words": 377,
+        "rtf": 307.5
+      },
+      "ami_dev": {
+        "clips": 20,
+        "wer": 19.16,
+        "edits": 55,
+        "words": 287,
+        "rtf": 337.5
+      },
+      "earnings22_dev": {
+        "clips": 20,
+        "wer": 21.16,
+        "edits": 73,
+        "words": 345,
+        "rtf": 308.4
+      },
+      "ps_dev": {
+        "clips": 20,
+        "wer": 26.44,
+        "edits": 87,
+        "words": 329,
+        "rtf": 311.7
+      }
+    }
+  },
+  "test_hybrid": {
+    "label": "Multilingual 4T Hybrid-B4",
+    "clips": 280,
+    "audioSec": 1984.7,
+    "werAll": 20.07,
+    "edits": 1078,
+    "words": 5370,
+    "totalMs": 7874,
+    "encMs": 3293,
+    "decMs": 4545,
+    "meanTtftMs": 12.7,
+    "rtf": 252,
+    "decTps": 1766,
+    "domains": {
+      "librispeech_clean": {
+        "clips": 40,
+        "wer": 5.05,
+        "edits": 38,
+        "words": 752,
+        "rtf": 274.6
+      },
+      "librispeech_other": {
+        "clips": 40,
+        "wer": 11.67,
+        "edits": 84,
+        "words": 720,
+        "rtf": 227.1
+      },
+      "ami_meetings": {
+        "clips": 40,
+        "wer": 31.83,
+        "edits": 177,
+        "words": 556,
+        "rtf": 239.8
+      },
+      "earnings22": {
+        "clips": 40,
+        "wer": 12.73,
+        "edits": 118,
+        "words": 927,
+        "rtf": 271.4
+      },
+      "peoples_clean": {
+        "clips": 40,
+        "wer": 23.61,
+        "edits": 216,
+        "words": 915,
+        "rtf": 240.9
+      },
+      "peoples_dirty": {
+        "clips": 40,
+        "wer": 22.84,
+        "edits": 214,
+        "words": 937,
+        "rtf": 246.2
+      },
+      "english_dialects": {
+        "clips": 40,
+        "wer": 41.03,
+        "edits": 231,
+        "words": 563,
+        "rtf": 260.5
+      }
+    }
+  },
+  "test_beam": {
+    "label": "Multilingual 4T Beam-5",
+    "clips": 280,
+    "audioSec": 1984.7,
+    "werAll": 20.02,
+    "edits": 1075,
+    "words": 5370,
+    "totalMs": 11106,
+    "encMs": 3304,
+    "decMs": 7766,
+    "meanTtftMs": 12.7,
+    "rtf": 178.7,
+    "decTps": 1028,
+    "domains": {
+      "librispeech_clean": {
+        "clips": 40,
+        "wer": 5.05,
+        "edits": 38,
+        "words": 752,
+        "rtf": 167.9
+      },
+      "librispeech_other": {
+        "clips": 40,
+        "wer": 11.25,
+        "edits": 81,
+        "words": 720,
+        "rtf": 163.6
+      },
+      "ami_meetings": {
+        "clips": 40,
+        "wer": 31.83,
+        "edits": 177,
+        "words": 556,
+        "rtf": 183.8
+      },
+      "earnings22": {
+        "clips": 40,
+        "wer": 12.62,
+        "edits": 117,
+        "words": 927,
+        "rtf": 189
+      },
+      "peoples_clean": {
+        "clips": 40,
+        "wer": 23.5,
+        "edits": 215,
+        "words": 915,
+        "rtf": 170.8
+      },
+      "peoples_dirty": {
+        "clips": 40,
+        "wer": 23.16,
+        "edits": 217,
+        "words": 937,
+        "rtf": 176
+      },
+      "english_dialects": {
+        "clips": 40,
+        "wer": 40.85,
+        "edits": 230,
+        "words": 563,
+        "rtf": 203.4
+      }
+    }
+  },
+  "test_speculative": {
+    "label": "Multilingual 4T Greedy/Spec",
+    "clips": 280,
+    "audioSec": 1984.7,
+    "werAll": 21.4,
+    "edits": 1149,
+    "words": 5370,
+    "totalMs": 6480,
+    "encMs": 3322,
+    "decMs": 3122,
+    "meanTtftMs": 12.8,
+    "rtf": 306.3,
+    "decTps": 2611,
+    "domains": {
+      "librispeech_clean": {
+        "clips": 40,
+        "wer": 5.59,
+        "edits": 42,
+        "words": 752,
+        "rtf": 322.3
+      },
+      "librispeech_other": {
+        "clips": 40,
+        "wer": 12.5,
+        "edits": 90,
+        "words": 720,
+        "rtf": 296
+      },
+      "ami_meetings": {
+        "clips": 40,
+        "wer": 37.59,
+        "edits": 209,
+        "words": 556,
+        "rtf": 297.6
+      },
+      "earnings22": {
+        "clips": 40,
+        "wer": 13.48,
+        "edits": 125,
+        "words": 927,
+        "rtf": 320
+      },
+      "peoples_clean": {
+        "clips": 40,
+        "wer": 24.7,
+        "edits": 226,
+        "words": 915,
+        "rtf": 285.4
+      },
+      "peoples_dirty": {
+        "clips": 40,
+        "wer": 23.69,
+        "edits": 222,
+        "words": 937,
+        "rtf": 303
+      },
+      "english_dialects": {
+        "clips": 40,
+        "wer": 41.74,
+        "edits": 235,
+        "words": 563,
+        "rtf": 317.6
+      }
+    }
+  },
+  "test_hybrid_1t": {
+    "label": "Multilingual 1T Hybrid-B4",
+    "clips": 280,
+    "audioSec": 1984.7,
+    "werAll": 20.07,
+    "edits": 1078,
+    "words": 5370,
+    "totalMs": 17809,
+    "encMs": 10011,
+    "decMs": 7766,
+    "meanTtftMs": 36.8,
+    "rtf": 111.4,
+    "decTps": 1034,
+    "domains": {
+      "librispeech_clean": {
+        "clips": 40,
+        "wer": 5.05,
+        "edits": 38,
+        "words": 752,
+        "rtf": 118.7
+      },
+      "librispeech_other": {
+        "clips": 40,
+        "wer": 11.67,
+        "edits": 84,
+        "words": 720,
+        "rtf": 103.8
+      },
+      "ami_meetings": {
+        "clips": 40,
+        "wer": 31.83,
+        "edits": 177,
+        "words": 556,
+        "rtf": 109.1
+      },
+      "earnings22": {
+        "clips": 40,
+        "wer": 12.73,
+        "edits": 118,
+        "words": 927,
+        "rtf": 115.9
+      },
+      "peoples_clean": {
+        "clips": 40,
+        "wer": 23.61,
+        "edits": 216,
+        "words": 915,
+        "rtf": 104.5
+      },
+      "peoples_dirty": {
+        "clips": 40,
+        "wer": 22.84,
+        "edits": 214,
+        "words": 937,
+        "rtf": 111.8
+      },
+      "english_dialects": {
+        "clips": 40,
+        "wer": 41.03,
+        "edits": 231,
+        "words": 563,
+        "rtf": 115.8
+      }
+    }
+  }
+}

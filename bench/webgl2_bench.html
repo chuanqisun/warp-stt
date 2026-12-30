@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Controlled WebGL2 Whistle Benchmark</title></head>
+<body>
+<pre id="out">Running...</pre>
+<script>
+async function report(obj) {
+  document.getElementById('out').textContent = JSON.stringify(obj, null, 2);
+  await fetch('/result', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(obj) });
+}
+
+function makeProgram(gl, fsSrc) {
+  const vsSrc = `#version 300 es
+    in vec2 a_pos;
+    void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
+  const compile = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+
+function makeGemmShader(K4) {
+  return `#version 300 es
+    precision highp float;
+    uniform sampler2D uX;
+    uniform sampler2D uW;
+    out vec4 oY;
+    void main() {
+      int j = int(gl_FragCoord.y);
+      int n4 = int(gl_FragCoord.x) * 4;
+      vec4 acc = vec4(0.0);
+      for (int k = 0; k < ${K4}; k++) {
+        vec4 x = texelFetch(uX, ivec2(k, j), 0);
+        acc.x += dot(x, texelFetch(uW, ivec2(k, n4 + 0), 0));
+        acc.y += dot(x, texelFetch(uW, ivec2(k, n4 + 1), 0));
+        acc.z += dot(x, texelFetch(uW, ivec2(k, n4 + 2), 0));
+        acc.w += dot(x, texelFetch(uW, ivec2(k, n4 + 3), 0));
+      }
+      oY = acc;
+    }`;
+}
+
+// Also test INT8/SNORM8 weight texture (RGBA8_SNORM = 1 byte/weight, 4x less VRAM bandwidth than RGBA32F!)
+function createTex(gl, internalFormat, format, type, w, h, data) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, w, h, 0, format, type, data);
+  return t;
+}
+
+async function run() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 256;
+  const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
+  if (!gl) return report({ error: 'No WebGL2' });
+  const extFloat = gl.getExtension('EXT_color_buffer_float');
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const info = {
+    vendor: dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR),
+    renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+    ext_color_buffer_float: !!extFloat,
+    timer_res_test: (() => { const t0 = performance.now(); let t1 = t0; while (t1 === t0) t1 = performance.now(); return +(t1 - t0).toFixed(4); })(),
+  };
+
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+
+  const prog = makeProgram(gl, makeGemmShader(128));
+  gl.useProgram(prog);
+  const locPos = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(locPos);
+  gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform1i(gl.getUniformLocation(prog, 'uX'), 0);
+  gl.uniform1i(gl.getUniformLocation(prog, 'uW'), 1);
+
+  const results = [];
+
+  // Realistic 8L Encoder simulation: 56 distinct weight matrices (512x512 eq.) with FBO ping-pong!
+  // Actual 8L Whistle Encoder matmul MACs for T frames ≈ 16.3 * T million MACs = ~62 x (T x 512 x 512)
+  // Plus optional readPixels of Cross-KV ([8 * T * 896] floats) back to CPU for WASM decoder!
+  function benchEncoder(label, T, useSnorm8, includeReadback) {
+    const N = 512, K = 512, M = 62; // 62 * 512*512 = 16.25M weights = exact 8L encoder + cross-KV MAC budget!
+    const wTexs = [];
+    const wData8 = useSnorm8 ? new Int8Array(N * K).fill(10) : null;
+    const wData32 = !useSnorm8 ? new Float32Array(N * K).fill(0.01) : null;
+    for (let i = 0; i < M; i++) {
+      wTexs.push(useSnorm8
+        ? createTex(gl, gl.RGBA8_SNORM, gl.RGBA, gl.BYTE, K / 4, N, wData8)
+        : createTex(gl, gl.RGBA32F, gl.RGBA, gl.FLOAT, K / 4, N, wData32));
+    }
+    // Ping-pong activation FBOs
+    const aTex = [
+      createTex(gl, gl.RGBA32F, gl.RGBA, gl.FLOAT, N / 4, T, new Float32Array(T * N).fill(0.01)),
+      createTex(gl, gl.RGBA32F, gl.RGBA, gl.FLOAT, N / 4, T, null),
+    ];
+    const fbos = aTex.map((tex) => {
+      const f = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      return f;
+    });
+    // Cross-KV readback buffer: 8 layers * (384+512) = 7168 cols -> 14 readbacks of 512 cols (or 1 wide FBO of 1792xT)
+    const kvTex = includeReadback ? createTex(gl, gl.RGBA32F, gl.RGBA, gl.FLOAT, 1792, T, null) : null;
+    const kvFbo = includeReadback ? (() => {
+      const f = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, kvTex, 0);
+      return f;
+    })() : null;
+    const kvOut = includeReadback ? new Float32Array(T * 7168) : null;
+
+    function runOnce() {
+      gl.viewport(0, 0, N / 4, T);
+      for (let i = 0; i < M; i++) {
+        const src = i & 1, dst = src ^ 1;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbos[dst]);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, aTex[src]);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, wTexs[i]);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      if (includeReadback) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, kvFbo);
+        gl.readPixels(0, 0, 1792, T, gl.RGBA, gl.FLOAT, kvOut);
+      } else {
+        gl.finish();
+      }
+    }
+
+    // Warmup
+    for (let w = 0; w < 3; w++) runOnce();
+    const iters = T > 200 ? 6 : 15;
+    const times = [];
+    for (let it = 0; it < iters; it++) {
+      const t0 = performance.now();
+      runOnce();
+      times.push(performance.now() - t0);
+    }
+    times.sort((a, b) => a - b);
+    const ms = times[times.length >> 1];
+    const macs = M * T * N * K;
+    results.push({ label, T, format: useSnorm8 ? 'RGBA8_SNORM' : 'RGBA32F', readback: includeReadback, ms: +ms.toFixed(3), gmacs: +(macs / (ms * 1e6)).toFixed(2) });
+
+    wTexs.forEach(t => gl.deleteTexture(t));
+    aTex.forEach(t => gl.deleteTexture(t));
+    fbos.forEach(f => gl.deleteFramebuffer(f));
+    if (kvTex) gl.deleteTexture(kvTex);
+    if (kvFbo) gl.deleteFramebuffer(kvFbo);
+  }
+
+  // Realistic 8L Decoder Step (J=1): 56 distinct 512x512 weight textures + LM head (4096 or 8192) + FBO ping-pong + 1 readPixels!
+  function benchDecoderStep(label, vocabN, useSnorm8) {
+    const N = 512, K = 512, M = 56;
+    const wTexs = [];
+    const wData8 = useSnorm8 ? new Int8Array(N * K).fill(10) : null;
+    const wData32 = !useSnorm8 ? new Float32Array(N * K).fill(0.01) : null;
+    for (let i = 0; i < M; i++) {
+      wTexs.push(useSnorm8
+        ? createTex(gl, gl.RGBA8_SNORM, gl.RGBA, gl.BYTE, K / 4, N, wData8)
+        : createTex(gl, gl.RGBA32F, gl.RGBA, gl.FLOAT, K / 4, N, wData32));
+    }
+    const wLm = useSnorm8
+      ? createTex(gl, gl.RGBA8_SNORM, gl.RGBA, gl.BYTE, K / 4, vocabN, new Int8Array(vocabN * K).fill(10))
+      : createTex(gl, gl.RGBA32F, gl.RGBA, gl.FLOAT, K / 4, vocabN, new Float32Array(vocabN * K).fill(0.01));
+    const aTex = [
+      createTex(gl, gl.RGBA32F, gl.RGBA, gl.FLOAT, N / 4, 1, new Float32Array(N).fill(0.01)),
+      createTex(gl, gl.RGBA32F, gl.RGBA, gl.FLOAT, N / 4, 1, null),
+    ];
+    const fbos = aTex.map((tex) => {
+      const f = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      return f;
+    });
+    const lmTex = createTex(gl, gl.RGBA32F, gl.RGBA, gl.FLOAT, vocabN / 4, 1, null);
+    const lmFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, lmFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, lmTex, 0);
+    const logitsOut = new Float32Array(vocabN);
+
+    function runOnce() {
+      gl.viewport(0, 0, N / 4, 1);
+      for (let i = 0; i < M; i++) {
+        const src = i & 1, dst = src ^ 1;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbos[dst]);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, aTex[src]);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, wTexs[i]);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      // LM Head + readPixels
+      gl.viewport(0, 0, vocabN / 4, 1);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, lmFbo);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, aTex[M & 1]);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, wLm);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.readPixels(0, 0, vocabN / 4, 1, gl.RGBA, gl.FLOAT, logitsOut);
+    }
+
+    for (let w = 0; w < 5; w++) runOnce();
+    const times = [];
+    for (let it = 0; it < 25; it++) {
+      const t0 = performance.now();
+      runOnce();
+      times.push(performance.now() - t0);
+    }
+    times.sort((a, b) => a - b);
+    const ms = times[times.length >> 1];
+    const macs = (M * N + vocabN) * K;
+    results.push({ label, vocabN, format: useSnorm8 ? 'RGBA8_SNORM' : 'RGBA32F', ms_per_tok: +ms.toFixed(3), tok_per_s: +(1000 / ms).toFixed(1), gmacs: +(macs / (ms * 1e6)).toFixed(2) });
+
+    wTexs.forEach(t => gl.deleteTexture(t));
+    gl.deleteTexture(wLm); gl.deleteTexture(lmTex); gl.deleteFramebuffer(lmFbo);
+    aTex.forEach(t => gl.deleteTexture(t)); fbos.forEach(f => gl.deleteFramebuffer(f));
+  }
+
+  benchEncoder('8L Encoder 4.3s (T=54) SNORM8 + KV readback', 54, true, true);
+  benchEncoder('8L Encoder 4.3s (T=54) SNORM8 no readback', 54, true, false);
+  benchEncoder('8L Encoder 8.5s (T=108) SNORM8 + KV readback', 108, true, true);
+  benchEncoder('8L Encoder 25.6s (T=320) SNORM8 + KV readback', 320, true, true);
+  benchEncoder('8L Encoder 8.5s (T=108) FP32 + KV readback', 108, false, true);
+  benchDecoderStep('8L Decoder Step (J=1, V=8192) SNORM8', 8192, true);
+  benchDecoderStep('8L Decoder Step (J=1, V=4096) SNORM8', 4096, true);
+  benchDecoderStep('8L Decoder Step (J=1, V=4096) FP32', 4096, false);
+
+  await report({ info, results });
+}
+
+run().catch((e) => report({ error: String(e) }));
+</script></body></html>
