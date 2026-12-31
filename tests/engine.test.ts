@@ -2,28 +2,37 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { detectCapabilities } from "../src/capabilities.js";
-import { SpeechEngine } from "../src/engine.js";
+import { SpeechEngine, selectWasmBinary } from "../src/engine.js";
 import { concatClips, loadLibriSpeechClips, wordEdits } from "./helpers.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const mtWasm = new Uint8Array(readFileSync(resolve(ROOT, "dist-wasm/warp_stt_mt.wasm")));
 const stWasm = new Uint8Array(readFileSync(resolve(ROOT, "dist-wasm/warp_stt_st.wasm")));
+const mtSimdWasm = new Uint8Array(readFileSync(resolve(ROOT, "dist-wasm/warp_stt_mt_simd.wasm")));
+const stSimdWasm = new Uint8Array(readFileSync(resolve(ROOT, "dist-wasm/warp_stt_st_simd.wasm")));
 const cactBytes = new Uint8Array(readFileSync(resolve(ROOT, "models/whistle.cact")));
 const clips = loadLibriSpeechClips(ROOT);
 
 describe("SpeechEngine (Batch Mode — Pure-WABT Relaxed-SIMD 5-Beam)", () => {
   let mtEngine: SpeechEngine;
   let stEngine: SpeechEngine;
+  let mtSimdEngine: SpeechEngine;
+  let stSimdEngine: SpeechEngine;
 
   beforeAll(async () => {
     mtEngine = new SpeechEngine(mtWasm, cactBytes, { threads: 4 });
     await mtEngine.startWorkers();
     stEngine = new SpeechEngine(stWasm, cactBytes, { threads: 1 });
+    mtSimdEngine = new SpeechEngine(mtSimdWasm, cactBytes, { threads: 4 });
+    await mtSimdEngine.startWorkers();
+    stSimdEngine = new SpeechEngine(stSimdWasm, cactBytes, { threads: 1 });
   });
 
   afterAll(async () => {
     await mtEngine.dispose();
     await stEngine.dispose();
+    await mtSimdEngine.dispose();
+    await stSimdEngine.dispose();
   });
 
   it("detects SIMD, Relaxed SIMD, and SharedArrayBuffer capabilities", () => {
@@ -34,15 +43,31 @@ describe("SpeechEngine (Batch Mode — Pure-WABT Relaxed-SIMD 5-Beam)", () => {
     expect(caps.recommendedThreads).toBeGreaterThanOrEqual(2);
   });
 
-  it("matches bit-exact transcript between 4T MT WASM and 1T ST fallback WASM", () => {
+  it("selects the optimal WASM binary across Relaxed-SIMD and Safari standard-SIMD runtimes", () => {
+    expect(selectWasmBinary({ simd: true, relaxedSimd: true, sharedArrayBuffer: true }, 4)).toBe("warp_stt_mt.wasm");
+    expect(selectWasmBinary({ simd: true, relaxedSimd: true, sharedArrayBuffer: false }, 4)).toBe("warp_stt_st.wasm");
+    expect(selectWasmBinary({ simd: true, relaxedSimd: true, sharedArrayBuffer: true }, 1)).toBe("warp_stt_st.wasm");
+    expect(selectWasmBinary({ simd: true, relaxedSimd: false, sharedArrayBuffer: true }, 4)).toBe("warp_stt_mt_simd.wasm");
+    expect(selectWasmBinary({ simd: true, relaxedSimd: false, sharedArrayBuffer: false }, 4)).toBe("warp_stt_st_simd.wasm");
+    expect(selectWasmBinary({ simd: true, relaxedSimd: false, sharedArrayBuffer: true }, 1)).toBe("warp_stt_st_simd.wasm");
+    expect(() => selectWasmBinary({ simd: false, relaxedSimd: false, sharedArrayBuffer: false }, 1)).toThrow(/WebAssembly SIMD/);
+  });
+
+  it("matches bit-exact transcript between Relaxed-SIMD (MT/ST) and standard-SIMD Safari fallback (MT/ST)", () => {
     const clip = clips[0];
     const rMt = mtEngine.transcribe(clip.pcm);
     const rSt = stEngine.transcribe(clip.pcm);
+    const rMtSimd = mtSimdEngine.transcribe(clip.pcm);
+    const rStSimd = stSimdEngine.transcribe(clip.pcm);
     expect(rMt.text).toBe(rSt.text);
+    expect(rMtSimd.text).toBe(rMt.text);
+    expect(rStSimd.text).toBe(rMt.text);
     expect(rMt.beamSize).toBe(5);
     expect(wordEdits(clip.text, rMt.text).edits).toBe(0);
     expect(rMt.xRealtime).toBeGreaterThan(20);
     expect(rSt.xRealtime).toBeGreaterThan(10);
+    expect(rMtSimd.xRealtime).toBeGreaterThan(10);
+    expect(rStSimd.xRealtime).toBeGreaterThan(5);
   });
 
   it("emits onToken callbacks and monotonic L4H4 word timestamps", () => {

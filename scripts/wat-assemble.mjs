@@ -181,6 +181,150 @@ function splitArgs(rawArgs) {
   return args;
 }
 
+const RELAXED_FLOAT_OPS = new Map([
+  ["f32x4.relaxed_madd", { arity: 3, emit: (a, b, c) => `(f32x4.add (f32x4.mul ${a} ${b}) ${c})` }],
+  ["f32x4.relaxed_nmadd", { arity: 3, emit: (a, b, c) => `(f32x4.sub ${c} (f32x4.mul ${a} ${b}))` }],
+  ["f32x4.relaxed_max", { arity: 2, emit: (a, b) => `(f32x4.pmax ${a} ${b})` }],
+  ["f32x4.relaxed_min", { arity: 2, emit: (a, b) => `(f32x4.pmin ${a} ${b})` }],
+]);
+
+/** Skip WAT whitespace, `;;` line comments, and `(; ... ;)` block comments starting at `pos`. */
+function skipWatTrivia(text, pos) {
+  const n = text.length;
+  while (pos < n) {
+    const ch = text[pos];
+    if (/\s/.test(ch)) {
+      pos++;
+      continue;
+    }
+    if (ch === ";" && text[pos + 1] === ";") {
+      pos += 2;
+      while (pos < n && text[pos] !== "\n") pos++;
+      continue;
+    }
+    if (ch === "(" && text[pos + 1] === ";") {
+      pos += 2;
+      let depth = 1;
+      while (pos < n && depth > 0) {
+        if (text[pos] === "(" && text[pos + 1] === ";") {
+          depth++;
+          pos += 2;
+        } else if (text[pos] === ";" && text[pos + 1] === ")") {
+          depth--;
+          pos += 2;
+        } else {
+          pos++;
+        }
+      }
+      continue;
+    }
+    break;
+  }
+  return pos;
+}
+
+/** Read one balanced WAT S-expression or atom starting at `pos` (after trivia). */
+function readWatSExpr(text, pos) {
+  const n = text.length;
+  const start = pos;
+  if (pos >= n) throw new Error("Unexpected EOF while lowering Relaxed SIMD S-expression");
+  if (text[pos] === "(") {
+    let depth = 0;
+    while (pos < n) {
+      const ch = text[pos];
+      if (ch === ";" && text[pos + 1] === ";") {
+        pos += 2;
+        while (pos < n && text[pos] !== "\n") pos++;
+      } else if (ch === "(" && text[pos + 1] === ";") {
+        pos = skipWatTrivia(text, pos);
+      } else if (ch === '"') {
+        pos++;
+        while (pos < n && text[pos] !== '"') {
+          if (text[pos] === "\\") pos++;
+          pos++;
+        }
+        pos++;
+      } else if (ch === "(") {
+        depth++;
+        pos++;
+      } else if (ch === ")") {
+        depth--;
+        pos++;
+        if (depth === 0) return { expr: text.slice(start, pos), next: pos };
+      } else {
+        pos++;
+      }
+    }
+    throw new Error("Unterminated S-expression while lowering Relaxed SIMD");
+  }
+  while (pos < n && !/[\s();"]/.test(text[pos])) pos++;
+  return { expr: text.slice(start, pos), next: pos };
+}
+
+/**
+ * Lower Relaxed-SIMD floating-point S-expressions into standard WebAssembly 128-bit SIMD
+ * (`f32x4.add`/`f32x4.sub`/`f32x4.mul`/`f32x4.pmax`/`f32x4.pmin`) for Safari/WebKit fallback builds.
+ */
+export function lowerRelaxedSimd(text) {
+  let out = "";
+  let i = 0;
+  const n = text.length;
+
+  while (i < n) {
+    const ch = text[i];
+    if (ch === ";" && text[i + 1] === ";") {
+      const start = i;
+      while (i < n && text[i] !== "\n") i++;
+      out += text.slice(start, i);
+      continue;
+    }
+    if (ch === "(" && text[i + 1] === ";") {
+      const start = i;
+      i = skipWatTrivia(text, i);
+      out += text.slice(start, i);
+      continue;
+    }
+    if (ch === '"') {
+      const start = i++;
+      while (i < n && text[i] !== '"') {
+        if (text[i] === "\\") i++;
+        i++;
+      }
+      i++;
+      out += text.slice(start, i);
+      continue;
+    }
+    if (ch === "(") {
+      let p = skipWatTrivia(text, i + 1);
+      let opEnd = p;
+      while (opEnd < n && !/[\s();"]/.test(text[opEnd])) opEnd++;
+      const op = text.slice(p, opEnd);
+      const spec = RELAXED_FLOAT_OPS.get(op);
+      if (spec) {
+        p = opEnd;
+        const args = [];
+        for (let a = 0; a < spec.arity; a++) {
+          p = skipWatTrivia(text, p);
+          const { expr, next } = readWatSExpr(text, p);
+          args.push(lowerRelaxedSimd(expr));
+          p = next;
+        }
+        p = skipWatTrivia(text, p);
+        if (text[p] !== ")") {
+          throw new Error(`Expected ')' after ${op} (${spec.arity} args), found '${text.slice(p, p + 24)}'`);
+        }
+        out += spec.emit(...args);
+        i = p + 1;
+        continue;
+      }
+    }
+    out += ch;
+    i++;
+  }
+
+  return out;
+}
+
 export function assembleWat(entryPath, initialEnv = {}) {
   const macros = new Map();
   const activeFiles = new Set();
@@ -290,9 +434,19 @@ export function assembleWat(entryPath, initialEnv = {}) {
   const absEntry = path.resolve(entryPath);
   activeFiles.add(absEntry);
   const entryLines = fs.readFileSync(absEntry, "utf8").split(/\r?\n/);
-  const result = processLines(entryLines, absEntry, { SHARED_MEM: 1, ...initialEnv }, "");
+  const effectiveEnv = { SHARED_MEM: 1, RELAXED_SIMD: 1, ...initialEnv };
+  const result = processLines(entryLines, absEntry, effectiveEnv, "");
   activeFiles.delete(absEntry);
-  return result.join("\n") + "\n";
+  let assembled = result.join("\n") + "\n";
+  if (!effectiveEnv.RELAXED_SIMD) {
+    assembled = lowerRelaxedSimd(assembled);
+    const codeOnly = assembled.replace(/;;[^\n]*/g, "");
+    const leftover = codeOnly.match(/[a-z0-9_]+\.relaxed_[a-z0-9_]+/);
+    if (leftover) {
+      throw new Error(`Unlowered Relaxed SIMD instruction in RELAXED_SIMD=0 build: ${leftover[0]}`);
+    }
+  }
+  return assembled;
 }
 
 // CLI entrypoint

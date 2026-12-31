@@ -27,6 +27,7 @@ const dlBarWrap = $<HTMLDivElement>("dl-bar-wrap");
 const dlBar = $<HTMLDivElement>("dl-bar");
 const dlText = $<HTMLOutputElement>("dl-text");
 const btnDeleteModel = $<HTMLButtonElement>("btn-delete-model");
+const errorBanner = $<HTMLParagraphElement>("error-banner");
 
 const modeRadios = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="mode"]'));
 const modeDesc = $<HTMLParagraphElement>("mode-desc");
@@ -91,6 +92,15 @@ let commitAtMs = 0;
 
 const getMode = (): TranscriptionMode => (modeRadios.find((r) => r.checked)?.value as TranscriptionMode) ?? "full-duplex";
 const getPreset = (): LatencyPreset => PRESET_STOPS[Number(qualitySlider.value)] ?? "balanced";
+
+function setError(message: string | null): void {
+  errorBanner.textContent = message ?? "";
+  errorBanner.hidden = !message;
+}
+
+function formatError(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
 function setMetrics(primary: string, finalVal: string, ttft: string, speed: string): void {
   mPrimary.textContent = primary;
@@ -196,6 +206,7 @@ btnClear.addEventListener("click", () => {
 async function loadAndInitEngine(fromCacheOnly = false): Promise<void> {
   if (client || downloading) return;
   downloading = true;
+  setError(null);
   setDownloadProgress(0, MODEL_BYTE_LENGTH, fromCacheOnly ? "Loading from cache…" : undefined);
   syncUi();
 
@@ -213,6 +224,7 @@ async function loadAndInitEngine(fromCacheOnly = false): Promise<void> {
     });
   } catch (err) {
     console.error("warp-stt init failed:", err);
+    setError(`Initialization failed: ${formatError(err)}`);
   } finally {
     downloading = false;
     syncUi();
@@ -246,6 +258,7 @@ async function runBuffer(pcm: Float32Array): Promise<void> {
   const mode = getMode();
   active = true;
   simAbort = false;
+  setError(null);
   clearOutput();
   syncUi();
   setProcessingMeter(true, computeRms(pcm));
@@ -298,6 +311,7 @@ async function runBuffer(pcm: Float32Array): Promise<void> {
     renderStreamUpdate(await session.finalize());
   } catch (err) {
     console.error("warp-stt error:", err);
+    setError(`Transcription failed: ${formatError(err)}`);
   } finally {
     session = null;
     active = false;
@@ -335,6 +349,7 @@ btnMic.addEventListener("click", async () => {
       }
     } catch (err) {
       console.error("warp-stt finalize error:", err);
+      setError(`Finalize failed: ${formatError(err)}`);
     } finally {
       syncUi();
     }
@@ -344,6 +359,7 @@ btnMic.addEventListener("click", async () => {
   // Start mic capture
   const mode = getMode();
   active = true;
+  setError(null);
   clearOutput();
   syncUi();
   setProcessingMeter(true, 0);
@@ -376,6 +392,7 @@ btnMic.addEventListener("click", async () => {
     session = null;
     setProcessingMeter(false);
     console.error("warp-stt mic error:", err);
+    setError(`Microphone error: ${formatError(err)}`);
     syncUi();
   }
 });

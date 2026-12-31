@@ -2,7 +2,7 @@
 // Pure WebAssembly Relaxed-SIMD Speech Recognition Engine (`warp-stt/engine`).
 // Zero DOM / Web Audio coupling: runs identically in Browsers, Web Workers, esm.sh, and Node.js.
 
-import { MODEL_BYTE_LENGTH, resolveDefaultModelUrl, resolveDefaultWasmUrl } from "./assets.js";
+import { MODEL_BYTE_LENGTH, resolveDefaultModelUrl, resolveDefaultWasmUrl, type WasmBinaryName } from "./assets.js";
 import {
   DEC_LAYERS,
   ENGRAM_COUNT,
@@ -27,6 +27,7 @@ import {
   type EngineOptions,
   type ModelInfo,
   type ProgressEvent,
+  type RuntimeCapabilities,
   type SessionOptions,
   type SpeechRecognizer,
   type TokenEvent,
@@ -104,7 +105,17 @@ export function computeWhistleGain(pcm: Float32Array): number {
   return p99 > 1e-6 ? 0.1 / p99 : 1.0;
 }
 
-function resolveWasmUrl(filename: "warp_stt_mt.wasm" | "warp_stt_st.wasm", baseUrl?: string | URL): URL {
+/** Select the optimal bundled WASM binary for the detected runtime capabilities (Relaxed SIMD vs standard SIMD, MT vs ST). */
+export function selectWasmBinary(caps: Pick<RuntimeCapabilities, "simd" | "relaxedSimd" | "sharedArrayBuffer">, desiredThreads: number): WasmBinaryName {
+  if (!caps.simd) {
+    throw new Error("warp-stt requires WebAssembly SIMD support (Chrome 91+, Firefox 89+, Safari 16.4+).");
+  }
+  const useMt = caps.sharedArrayBuffer && desiredThreads > 1;
+  if (caps.relaxedSimd) return useMt ? "warp_stt_mt.wasm" : "warp_stt_st.wasm";
+  return useMt ? "warp_stt_mt_simd.wasm" : "warp_stt_st_simd.wasm";
+}
+
+function resolveWasmUrl(filename: WasmBinaryName, baseUrl?: string | URL): URL {
   if (baseUrl instanceof URL) {
     const norm = baseUrl.href.endsWith("/") ? baseUrl : new URL(`${baseUrl.href}/`);
     return new URL(filename, norm);
@@ -228,10 +239,13 @@ export class SpeechEngine implements SpeechRecognizer {
     this.wasmByteLength = wasmBytes.byteLength;
 
     const caps = detectCapabilities();
+    if (!caps.simd) {
+      throw new Error("warp-stt requires WebAssembly SIMD support (Chrome 91+, Firefox 89+, Safari 16.4+).");
+    }
     const wantsShared = wasmRequiresSharedMemory(wasmBytes);
     const reqThreads = options.threads ?? (wantsShared ? caps.recommendedThreads : 1);
     if (wantsShared && !caps.sharedArrayBuffer) {
-      throw new Error("warp_stt_mt.wasm requires SharedArrayBuffer (COOP/COEP headers). Load warp_stt_st.wasm for single-threaded fallback.");
+      throw new Error("Multi-threaded WASM requires SharedArrayBuffer (COOP/COEP headers). Load warp_stt_st.wasm or warp_stt_st_simd.wasm instead.");
     }
     this.sharedMemory = wantsShared;
     this.threads = wantsShared ? Math.max(1, Math.min(8, reqThreads)) : 1;
@@ -269,12 +283,18 @@ export class SpeechEngine implements SpeechRecognizer {
   static async create(options: EngineOptions = {}): Promise<SpeechEngine> {
     const caps = detectCapabilities();
     const desiredThreads = options.threads ?? caps.recommendedThreads;
-    const useMt = caps.sharedArrayBuffer && desiredThreads > 1 && !options.wasmBytes;
 
     let wasmBytes = options.wasmBytes;
     if (!wasmBytes) {
-      const filename = useMt ? "warp_stt_mt.wasm" : "warp_stt_st.wasm";
-      const explicitUrl = useMt ? options.wasmMtUrl : (options.wasmStUrl ?? options.wasmMtUrl);
+      const filename = selectWasmBinary(caps, desiredThreads);
+      const explicitUrl =
+        filename === "warp_stt_mt.wasm"
+          ? options.wasmMtUrl
+          : filename === "warp_stt_st.wasm"
+            ? (options.wasmStUrl ?? options.wasmMtUrl)
+            : filename === "warp_stt_mt_simd.wasm"
+              ? options.wasmMtSimdUrl
+              : (options.wasmStSimdUrl ?? options.wasmMtSimdUrl);
       if (explicitUrl) {
         wasmBytes = await fetchBinary(explicitUrl, "wasm", options.onProgress);
       } else if (options.loadWasm) {

@@ -37,6 +37,7 @@ export {
   resolveDefaultModelUrl,
   resolveDefaultWasmUrl,
   type DownloadModelOptions,
+  type WasmBinaryName,
 } from "./assets.js";
 export { detectCapabilities, isNodeRuntime } from "./capabilities.js";
 export {
@@ -50,5 +51,5 @@ export {
   type ParsedCactModel,
   type WordSpan,
 } from "./cact.js";
-export { SpeechEngine, computeWhistleGain } from "./engine.js";
+export { SpeechEngine, computeWhistleGain, selectWasmBinary } from "./engine.js";
 export { LATENCY_PRESETS, TranscriptionSession, resolveSessionConfig, type ResolvedSessionConfig } from "./session.js";

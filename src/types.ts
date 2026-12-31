@@ -53,12 +53,16 @@ export interface EngineOptions {
   modelUrl?: string | URL;
   /** Pre-loaded `.cact` model bytes (bypasses default bundled model fetch). */
   modelBytes?: Uint8Array;
-  /** Optional override base URL containing `warp_stt_{mt,st}.wasm` (defaults to bundled `dist-wasm/`). */
+  /** Optional override base URL containing `warp_stt_{mt,st}{,_simd}.wasm` (defaults to bundled `dist-wasm/`). */
   wasmBaseUrl?: string | URL;
-  /** Explicit URL for multi-threaded WASM binary (`warp_stt_mt.wasm`). */
+  /** Explicit URL for multi-threaded Relaxed-SIMD WASM binary (`warp_stt_mt.wasm`). */
   wasmMtUrl?: string;
-  /** Explicit URL for single-threaded fallback WASM binary (`warp_stt_st.wasm`). */
+  /** Explicit URL for single-threaded Relaxed-SIMD fallback WASM binary (`warp_stt_st.wasm`). */
   wasmStUrl?: string;
+  /** Explicit URL for multi-threaded standard-SIMD fallback WASM binary (`warp_stt_mt_simd.wasm`, e.g. Safari with COOP/COEP). */
+  wasmMtSimdUrl?: string;
+  /** Explicit URL for single-threaded standard-SIMD fallback WASM binary (`warp_stt_st_simd.wasm`, e.g. iOS Safari). */
+  wasmStSimdUrl?: string;
   /** Pre-loaded WASM bytes (overrides URL auto-selection). */
   wasmBytes?: Uint8Array;
   /** Custom WASM binary loader overriding default `fetch` / Node `fs` resolution. */

@@ -53,13 +53,15 @@
     },
     "./model": "./models/whistle.cact",
     "./wasm/warp_stt_mt.wasm": "./dist-wasm/warp_stt_mt.wasm",
-    "./wasm/warp_stt_st.wasm": "./dist-wasm/warp_stt_st.wasm"
+    "./wasm/warp_stt_st.wasm": "./dist-wasm/warp_stt_st.wasm",
+    "./wasm/warp_stt_mt_simd.wasm": "./dist-wasm/warp_stt_mt_simd.wasm",
+    "./wasm/warp_stt_st_simd.wasm": "./dist-wasm/warp_stt_st_simd.wasm"
   },
   "scripts": {
     "build:wasm": "bash scripts/build-wasm.sh",
     "build:lib": "rm -rf dist && tsc",
     "build": "npm run build:wasm && npm run build:lib",
-    "typecheck": "tsc --noEmit && tsc -p demo/tsconfig.json --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p demo/tsconfig.json --noEmit && tsc -p tests/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "node benchmarks/bench.mjs",

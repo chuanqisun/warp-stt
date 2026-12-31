@@ -29,10 +29,25 @@ export function normalizeCdnAssetUrl(url: URL): URL {
   return new URL(`/${pkgWithVersion}/dist-wasm/${file}`, url.origin);
 }
 
+export type WasmBinaryName = "warp_stt_mt.wasm" | "warp_stt_st.wasm" | "warp_stt_mt_simd.wasm" | "warp_stt_st_simd.wasm";
+
 /** Resolve the default bundled WASM binary URL via static `new URL(..., import.meta.url)`. */
-export function resolveDefaultWasmUrl(filename: "warp_stt_mt.wasm" | "warp_stt_st.wasm"): URL {
-  const url =
-    filename === "warp_stt_mt.wasm" ? new URL("../dist-wasm/warp_stt_mt.wasm", import.meta.url) : new URL("../dist-wasm/warp_stt_st.wasm", import.meta.url);
+export function resolveDefaultWasmUrl(filename: WasmBinaryName): URL {
+  let url: URL;
+  switch (filename) {
+    case "warp_stt_mt.wasm":
+      url = new URL("../dist-wasm/warp_stt_mt.wasm", import.meta.url);
+      break;
+    case "warp_stt_st.wasm":
+      url = new URL("../dist-wasm/warp_stt_st.wasm", import.meta.url);
+      break;
+    case "warp_stt_mt_simd.wasm":
+      url = new URL("../dist-wasm/warp_stt_mt_simd.wasm", import.meta.url);
+      break;
+    case "warp_stt_st_simd.wasm":
+      url = new URL("../dist-wasm/warp_stt_st_simd.wasm", import.meta.url);
+      break;
+  }
   return normalizeCdnAssetUrl(url);
 }
 

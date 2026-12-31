@@ -74,8 +74,13 @@
                 (local.set $vx1 (v128.load offset=${s * 16} align=16 (local.get $x1)))
                 ;;@repeat r = 0..3
                 (local.set $vw (v128.load offset=${s * 64 + r * 16} align=16 (local.get $wp)))
+                ;;@if RELAXED_SIMD == 1
                 (local.set $a${r}0 (i32x4.relaxed_dot_i8x16_i7x16_add_s (local.get $vx0) (local.get $vw) (local.get $a${r}0)))
                 (local.set $a${r}1 (i32x4.relaxed_dot_i8x16_i7x16_add_s (local.get $vx1) (local.get $vw) (local.get $a${r}1)))
+                ;;@else
+                (local.set $a${r}0 (i32x4.add (local.get $a${r}0) (i32x4.extadd_pairwise_i16x8_s (i16x8.add (i16x8.extmul_low_i8x16_s (local.get $vx0) (local.get $vw)) (i16x8.extmul_high_i8x16_s (local.get $vx0) (local.get $vw))))))
+                (local.set $a${r}1 (i32x4.add (local.get $a${r}1) (i32x4.extadd_pairwise_i16x8_s (i16x8.add (i16x8.extmul_low_i8x16_s (local.get $vx1) (local.get $vw)) (i16x8.extmul_high_i8x16_s (local.get $vx1) (local.get $vw))))))
+                ;;@endif
                 ;;@endrepeat
                 ;;@endrepeat
                 ;;@expand HSUM4($a00, $a10, $a20, $a30)
@@ -123,7 +128,12 @@
                 ;;@repeat s = 0..7
                 (local.set $vx0 (v128.load offset=${s * 16} align=16 (local.get $x0)))
                 ;;@repeat r = 0..3
+                ;;@if RELAXED_SIMD == 1
                 (local.set $a${r}0 (i32x4.relaxed_dot_i8x16_i7x16_add_s (local.get $vx0) (v128.load offset=${s * 64 + r * 16} align=16 (local.get $wp)) (local.get $a${r}0)))
+                ;;@else
+                (local.set $vw (v128.load offset=${s * 64 + r * 16} align=16 (local.get $wp)))
+                (local.set $a${r}0 (i32x4.add (local.get $a${r}0) (i32x4.extadd_pairwise_i16x8_s (i16x8.add (i16x8.extmul_low_i8x16_s (local.get $vx0) (local.get $vw)) (i16x8.extmul_high_i8x16_s (local.get $vx0) (local.get $vw))))))
+                ;;@endif
                 ;;@endrepeat
                 ;;@endrepeat
                 ;;@expand HSUM4($a00, $a10, $a20, $a30)
@@ -160,7 +170,11 @@
   (param $K i32) (param $bias i32) (param $o_start i32) (param $o_end i32)
   (local $o i32) (local $g i32) (local $ng i32)
   (local $wp i32) (local $np i32) (local $xp i32) (local $sxp i32) (local $sump i32)
+  ;;@if RELAXED_SIMD == 1
   (local $yout v128) (local $vx v128)
+  ;;@else
+  (local $yout v128) (local $vx v128) (local $vw v128)
+  ;;@endif
   (local $a0 v128) (local $a1 v128) (local $a2 v128) (local $a3 v128)
 
   (local.set $ng (i32.shr_u (local.get $K) (i32.const 7)))
@@ -182,7 +196,12 @@
         ;;@repeat s = 0..7
         (local.set $vx (v128.load offset=${s * 16} align=16 (local.get $xp)))
         ;;@repeat r = 0..3
+        ;;@if RELAXED_SIMD == 1
         (local.set $a${r} (i32x4.relaxed_dot_i8x16_i7x16_add_s (local.get $vx) (v128.load offset=${s * 64 + r * 16} align=16 (local.get $wp)) (local.get $a${r})))
+        ;;@else
+        (local.set $vw (v128.load offset=${s * 64 + r * 16} align=16 (local.get $wp)))
+        (local.set $a${r} (i32x4.add (local.get $a${r}) (i32x4.extadd_pairwise_i16x8_s (i16x8.add (i16x8.extmul_low_i8x16_s (local.get $vx) (local.get $vw)) (i16x8.extmul_high_i8x16_s (local.get $vx) (local.get $vw))))))
+        ;;@endif
         ;;@endrepeat
         ;;@endrepeat
         ;;@expand HSUM4($a0, $a1, $a2, $a3)

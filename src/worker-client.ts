@@ -96,6 +96,8 @@ export class WorkerClient implements SpeechRecognizer {
       wasmBaseUrl: resolveUrlForWorker(wasmBaseUrl),
       wasmMtUrl: resolveUrlForWorker(rest.wasmMtUrl),
       wasmStUrl: resolveUrlForWorker(rest.wasmStUrl),
+      wasmMtSimdUrl: resolveUrlForWorker(rest.wasmMtSimdUrl),
+      wasmStSimdUrl: resolveUrlForWorker(rest.wasmStSimdUrl),
     };
 
     const init = await new Promise<WorkerInitPayload>((resolve, reject) => {

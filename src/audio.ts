@@ -195,39 +195,66 @@ export class MicrophoneCapture {
   async start(options: MicrophoneCaptureOptions): Promise<{ nativeSampleRate: number }> {
     if (this.running) throw new Error("MicrophoneCapture is already running");
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      throw new Error("Microphone capture requires browser navigator.mediaDevices.getUserMedia");
+      throw new Error("Microphone capture requires navigator.mediaDevices.getUserMedia over HTTPS");
     }
 
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false, ...options.constraints },
-      video: false,
-    });
-    this.ctx = new AudioContext();
-    if (this.ctx.state === "suspended") await this.ctx.resume();
+    const AudioCtx = typeof AudioContext !== "undefined" ? AudioContext : (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) {
+      throw new Error("Web Audio API (AudioContext) is not available in this browser");
+    }
 
-    const url = URL.createObjectURL(new Blob([WORKLET_PROCESSOR_CODE], { type: "application/javascript" }));
+    // Create and prime AudioContext synchronously inside the user-gesture turn (required on iOS Safari).
+    const ctx = new AudioCtx();
+    this.ctx = ctx;
+    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+
     try {
-      await this.ctx.audioWorklet.addModule(url);
-    } finally {
-      URL.revokeObjectURL(url);
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: false, ...options.constraints },
+        video: false,
+      });
+      if (ctx.state === "suspended") await ctx.resume();
+
+      if (!ctx.audioWorklet) {
+        throw new Error("AudioWorklet is unavailable (requires a secure HTTPS context)");
+      }
+
+      const blobUrl = URL.createObjectURL(new Blob([WORKLET_PROCESSOR_CODE], { type: "application/javascript" }));
+      try {
+        await ctx.audioWorklet.addModule(blobUrl);
+      } catch {
+        // Fallback for iOS Safari / WebKit contexts where Blob URLs fail in AudioWorklet.addModule
+        const dataUrl = `data:text/javascript;charset=utf-8,${encodeURIComponent(WORKLET_PROCESSOR_CODE)}`;
+        await ctx.audioWorklet.addModule(dataUrl);
+      } finally {
+        URL.revokeObjectURL(blobUrl);
+      }
+
+      this.source = ctx.createMediaStreamSource(this.stream);
+      this.node = new AudioWorkletNode(ctx, WORKLET_PROCESSOR_NAME);
+      this.node.port.onmessage = (e: MessageEvent<{ type?: string; pcm?: Float32Array }>) => {
+        if (!this.running || e.data?.type !== "chunk" || !e.data.pcm) return;
+        if (options.onLevel) options.onLevel(computeRms(e.data.pcm));
+        options.onChunk(e.data.pcm);
+      };
+
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+      this.source.connect(this.node);
+      this.node.connect(silentGain);
+      silentGain.connect(ctx.destination);
+
+      this.running = true;
+      return { nativeSampleRate: ctx.sampleRate };
+    } catch (err) {
+      this.stream?.getTracks().forEach((t) => t.stop());
+      if (ctx.state !== "closed") await ctx.close().catch(() => {});
+      this.node = null;
+      this.source = null;
+      this.stream = null;
+      this.ctx = null;
+      throw err;
     }
-
-    this.source = this.ctx.createMediaStreamSource(this.stream);
-    this.node = new AudioWorkletNode(this.ctx, WORKLET_PROCESSOR_NAME);
-    this.node.port.onmessage = (e: MessageEvent<{ type?: string; pcm?: Float32Array }>) => {
-      if (!this.running || e.data?.type !== "chunk" || !e.data.pcm) return;
-      if (options.onLevel) options.onLevel(computeRms(e.data.pcm));
-      options.onChunk(e.data.pcm);
-    };
-
-    const silentGain = this.ctx.createGain();
-    silentGain.gain.value = 0;
-    this.source.connect(this.node);
-    this.node.connect(silentGain);
-    silentGain.connect(this.ctx.destination);
-
-    this.running = true;
-    return { nativeSampleRate: this.ctx.sampleRate };
   }
 
   async stop(): Promise<void> {
