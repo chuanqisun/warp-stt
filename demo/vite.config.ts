@@ -19,6 +19,7 @@ export default defineConfig({
       { find: /^warp-stt\/worker$/, replacement: resolve(ROOT, 'src/worker-client.ts') },
       { find: /^warp-stt\/engine$/, replacement: resolve(ROOT, 'src/engine-entry.ts') },
       { find: /^warp-stt\/audio$/, replacement: resolve(ROOT, 'src/audio.ts') },
+      { find: /^warp-stt\/model(\?.*)?$/, replacement: `${resolve(ROOT, 'models/whistle.cact')}$1` },
       { find: /^warp-stt\/wasm\/(.*)$/, replacement: `${resolve(ROOT, 'dist-wasm')}/$1` },
       { find: /^warp-stt$/, replacement: resolve(ROOT, 'src/index.ts') },
     ],

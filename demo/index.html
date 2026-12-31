@@ -1,99 +1,128 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Warp STT — Pure-WABT Relaxed-SIMD Speech Recognition</title>
-</head>
-<body>
-  <main>
-    <h1>Warp STT</h1>
-    <p>Pure handwritten WebAssembly (WABT) Relaxed-SIMD multilingual speech recognition (7 languages, batched 5-beam). Also see the <a href="./minimal.html">single-HTML esm.sh minimal example</a>.</p>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>warp-stt — Faster-than-light WebAssembly Speech Recognition</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <div class="brand">
+          <svg class="logo" viewBox="0 0 128 128" width="24" height="24" fill="none" aria-hidden="true">
+            <g stroke="currentColor" stroke-width="6.5">
+              <circle cx="64" cy="64" r="52" />
+              <circle cx="72" cy="64" r="35" />
+              <circle cx="79" cy="64" r="20" />
+            </g>
+            <circle cx="84" cy="64" r="8.5" fill="currentColor" />
+          </svg>
+          <h1>warp-stt</h1>
+          <span id="engine-pill" class="pill">Loading…</span>
+        </div>
 
-    <fieldset>
-      <legend>Engine</legend>
-      <div>
-        <label>Model URL: <input id="model-url" type="text" value="" size="40" /></label>
-        <label>Language:
-          <select id="language">
-            <option value="en" selected>English (en)</option>
-            <option value="de">German (de)</option>
-            <option value="fr">French (fr)</option>
-            <option value="es">Spanish (es)</option>
-            <option value="it">Italian (it)</option>
-            <option value="nl">Dutch (nl)</option>
-            <option value="pl">Polish (pl)</option>
+        <div class="topbar-actions">
+          <select id="language" aria-label="Language">
+            <option value="en" selected>EN</option>
+            <option value="de">DE</option>
+            <option value="fr">FR</option>
+            <option value="es">ES</option>
+            <option value="it">IT</option>
+            <option value="nl">NL</option>
+            <option value="pl">PL</option>
           </select>
-        </label>
-        <label>Threads:
-          <select id="threads">
-            <option value="auto" selected>Auto</option>
-            <option value="4">4 (MT)</option>
-            <option value="2">2 (MT)</option>
-            <option value="1">1 (ST)</option>
-          </select>
-        </label>
-        <button id="btn-load" type="button">Load Engine</button>
-      </div>
-      <p><strong>Status:</strong> <output id="status">Not loaded</output></p>
-      <p><strong>Capabilities:</strong> <output id="caps"></output></p>
-    </fieldset>
+          <a class="link-btn" href="./minimal.html">minimal.html</a>
+          <button id="btn-theme" type="button" aria-label="Toggle dark or light theme">Theme</button>
+        </div>
+      </header>
 
-    <fieldset>
-      <legend>Mode</legend>
-      <div>
-        <label><input type="radio" name="mode" value="full-duplex" checked /> <strong>Full-Duplex</strong> — stream audio in, stream text out live</label><br />
-        <label><input type="radio" name="mode" value="half-duplex" /> <strong>Half-Duplex</strong> — stream audio in (front-loads work silently), hold text until stop</label><br />
-        <label><input type="radio" name="mode" value="batch" /> <strong>Batch</strong> — send full audio in, get full text out</label>
-      </div>
+      <section class="panel" aria-label="Transcription mode">
+        <div class="segmented" role="radiogroup" aria-label="Transcription mode">
+          <label><input type="radio" name="mode" value="full-duplex" checked /><span>Full-Duplex</span></label>
+          <label><input type="radio" name="mode" value="half-duplex" /><span>Half-Duplex</span></label>
+          <label><input type="radio" name="mode" value="batch" /><span>Batch</span></label>
+        </div>
+        <p id="mode-desc" class="hint"></p>
 
-      <div id="full-duplex-opts">
-        <br />
-        <label>Preset:
-          <select id="preset">
-            <option value="fast">fast (~590ms lag)</option>
-            <option value="balanced" selected>balanced (~948ms lag)</option>
-            <option value="accurate">accurate (~1214ms lag)</option>
-            <option value="ultra">ultra (~1460ms lag)</option>
-          </select>
+        <div id="tradeoff-row" class="tradeoff">
+          <div class="tradeoff-head">
+            <label for="quality-slider">Latency / Accuracy</label>
+            <output id="tradeoff-label" class="mono">Balanced</output>
+          </div>
+          <input id="quality-slider" type="range" min="0" max="2" step="1" value="1" list="tradeoff-stops" />
+          <datalist id="tradeoff-stops">
+            <option value="0" label="Speed"></option>
+            <option value="1" label="Balanced"></option>
+            <option value="2" label="Quality"></option>
+          </datalist>
+          <div class="tradeoff-ticks">
+            <span>Speed</span>
+            <span>Balanced</span>
+            <span>Quality</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="controls" aria-label="Audio controls">
+        <button id="btn-mic" class="primary" type="button" disabled>Start Mic</button>
+        <button id="btn-sample" type="button" disabled>Sample</button>
+        <label class="file-btn">
+          <span>Upload Audio</span>
+          <input id="file-input" type="file" accept="audio/*" disabled />
         </label>
-        <details>
-          <summary>Advanced Streaming Parameters</summary>
-          <label>Commit Lag: <output id="val-lag">640</output> ms <input id="opt-lag" type="range" min="240" max="1600" step="80" value="640" /></label><br />
-          <label>Stability Span: <output id="val-span">750</output> ms <input id="opt-span" type="range" min="0" max="1500" step="125" value="750" /></label><br />
-          <label>Hop Cadence: <output id="val-hop">250</output> ms <input id="opt-hop" type="range" min="160" max="500" step="10" value="250" /></label><br />
-          <label>Max Window: <output id="val-win">14</output> s <input id="opt-win" type="range" min="8" max="24" step="2" value="14" /></label>
-        </details>
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>Input &amp; Controls</legend>
-      <div>
-        <button id="btn-mic-start" type="button" disabled>Start Mic</button>
-        <button id="btn-mic-stop" type="button" disabled>Stop &amp; Finalize</button>
-        <button id="btn-sample" type="button" disabled>Run Sample WAV</button>
-        <label>Upload Audio: <input id="file-input" type="file" accept="audio/*" disabled /></label>
         <button id="btn-clear" type="button">Clear</button>
-      </div>
-      <p>
-        <strong>Mic Level:</strong> <meter id="mic-level" min="0" max="0.25" value="0"></meter>
-        <output id="run-state">Idle</output>
-      </p>
-      <audio id="playback" controls></audio>
-    </fieldset>
+        <div class="meter-wrap" aria-hidden="true">
+          <div id="mic-bar" class="meter-bar"></div>
+        </div>
+        <output id="run-state" class="hint mono">Initializing…</output>
+      </section>
 
-    <fieldset>
-      <legend>Transcript</legend>
-      <p><span id="out-committed"></span><em id="out-pending"></em></p>
-      <pre id="out-stats">Idle.</pre>
-      <details>
+      <section class="transcript-box" aria-label="Transcript">
+        <div class="transcript-head">
+          <span class="label">Transcript</span>
+          <span id="legend" class="legend">
+            <span class="legend-final">Finalized</span>
+            <span class="legend-tentative">Tentative</span>
+          </span>
+        </div>
+        <p id="transcript" class="transcript" aria-live="polite">
+          <span id="out-committed" class="committed"></span><span id="out-pending" class="pending"></span>
+        </p>
+        <audio id="playback" controls hidden></audio>
+      </section>
+
+      <section class="metrics" aria-label="Performance metrics">
+        <div class="metric">
+          <span class="metric-label">Commit → Start</span>
+          <output id="m-start" class="metric-value mono">—</output>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Commit → End</span>
+          <output id="m-end" class="metric-value mono">—</output>
+        </div>
+        <div class="metric">
+          <span class="metric-label">TTFT</span>
+          <output id="m-ttft" class="metric-value mono">—</output>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Decoder Speed</span>
+          <output id="m-speed" class="metric-value mono">—</output>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Detail</span>
+          <output id="m-detail" class="metric-value mono">—</output>
+        </div>
+      </section>
+
+      <details class="words-details">
         <summary>Word Timestamps (L4H4)</summary>
-        <pre id="out-words"></pre>
+        <pre id="out-words" class="mono"></pre>
       </details>
-    </fieldset>
-  </main>
+    </main>
 
-  <script type="module" src="/src/main.ts"></script>
-</body>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>

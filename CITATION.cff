@@ -1,0 +1,61 @@
+cff-version: 1.2.0
+message: "If you use Warp STT in your research or software, please cite it using these metadata."
+type: software
+title: "Warp STT: Faster-than-light speech recognition for the web"
+abstract: >-
+  Warp STT is a local pure handwritten WebAssembly (WABT) Relaxed-SIMD neural
+  speech recognition engine built for modern web browsers. It runs Cactus
+  Compute's 16.92 MB multilingual Whistle model (7 languages) with batched 5-beam
+  search at up to 180x real time in a 32 KB (8.7 KB brotli-11) WASM binary,
+  supporting Batch, zero-loss Half-Duplex, and real-time Full-Duplex streaming
+  with L4H4 word timestamps and decoupled audio capture.
+authors:
+  - family-names: Sun
+    given-names: Chuanqi
+version: 0.1.0
+date-released: 2026-12-30
+license: Apache-2.0
+repository-code: "https://github.com/chuanqisun/warp-stt"
+url: "https://github.com/chuanqisun/warp-stt"
+keywords:
+  - speech-recognition
+  - automatic-speech-recognition
+  - speech-to-text
+  - streaming-asr
+  - full-duplex
+  - half-duplex
+  - webassembly
+  - wasm-simd
+  - relaxed-simd
+  - wabt
+  - audioworklet
+references:
+  - type: software
+    title: "Whistle: Compact Multilingual Speech Recognition Model"
+    authors:
+      - name: "Cactus Compute"
+    year: 2026
+    license: Apache-2.0
+    url: "https://huggingface.co/Cactus-Compute/whistle"
+  - type: article
+    title: "AlignAtt: Using Attention-based Audio-Translation Alignments as a Guide for Simultaneous Speech Translation"
+    authors:
+      - family-names: Papi
+        given-names: Sara
+      - family-names: Turchi
+        given-names: Marco
+      - family-names: Negri
+        given-names: Matteo
+    year: 2023
+    url: "https://arxiv.org/abs/2305.11499"
+  - type: article
+    title: "StreamAtt: Direct Streaming Speech-to-Text Translation with Attention-based Audio History Selection"
+    authors:
+      - family-names: Papi
+        given-names: Sara
+      - family-names: Negri
+        given-names: Matteo
+      - family-names: Turchi
+        given-names: Marco
+    year: 2024
+    url: "https://arxiv.org/abs/2406.03049"

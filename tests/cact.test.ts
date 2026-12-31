@@ -5,7 +5,7 @@ import { CACT_MAGIC, parseCactModel, TEXT_VOCAB_SIZE } from '../src/cact.js';
 import { SUPPORTED_LANGUAGES } from '../src/types.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const cactBytes = new Uint8Array(readFileSync(resolve(ROOT, 'baseline/whistle.cact')));
+const cactBytes = new Uint8Array(readFileSync(resolve(ROOT, 'models/whistle.cact')));
 
 describe('cact parser & SentencePiece tokenizer', () => {
   it('parses valid multilingual .cact archive header, tensors, codebooks, and tokenizer', () => {

@@ -8,7 +8,7 @@ import { concatClips, loadLibriSpeechClips, wordEdits } from './helpers.js';
 const ROOT = resolve(import.meta.dirname, '..');
 const mtWasm = new Uint8Array(readFileSync(resolve(ROOT, 'dist-wasm/warp_stt_mt.wasm')));
 const stWasm = new Uint8Array(readFileSync(resolve(ROOT, 'dist-wasm/warp_stt_st.wasm')));
-const cactBytes = new Uint8Array(readFileSync(resolve(ROOT, 'baseline/whistle.cact')));
+const cactBytes = new Uint8Array(readFileSync(resolve(ROOT, 'models/whistle.cact')));
 const clips = loadLibriSpeechClips(ROOT);
 
 describe('SpeechEngine (Batch Mode — Pure-WABT Relaxed-SIMD 5-Beam)', () => {
@@ -90,12 +90,8 @@ describe('SpeechEngine (Batch Mode — Pure-WABT Relaxed-SIMD 5-Beam)', () => {
     expect(res.words!.length).toBeGreaterThan(100);
   });
 
-  it('supports SpeechEngine.create() auto-loading local WASM via file:// and custom modelBytes', async () => {
-    const eng = await SpeechEngine.create({
-      wasmBaseUrl: new URL('../dist-wasm/', import.meta.url),
-      modelBytes: cactBytes,
-      threads: 1,
-    });
+  it('supports zero-config SpeechEngine.create() auto-loading baked-in WASM and model via import.meta.url', async () => {
+    const eng = await SpeechEngine.create({ threads: 1 });
     try {
       const r = eng.transcribe(clips[0].pcm);
       expect(wordEdits(clips[0].text, r.text).edits).toBe(0);

@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
-import { SpeechEngine, SAMPLE_RATE } from '../dist/engine.js';
+import { SpeechEngine, SAMPLE_RATE } from '../dist/engine-entry.js';
 import { decodeWav } from '../dist/audio.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -62,7 +62,7 @@ function loadClips(manifestPath, baseDir) {
 
 const mtWasm = new Uint8Array(readFileSync(resolve(ROOT, 'dist-wasm/warp_stt_mt.wasm')));
 const stWasm = new Uint8Array(readFileSync(resolve(ROOT, 'dist-wasm/warp_stt_st.wasm')));
-const modelBytes = new Uint8Array(readFileSync(resolve(ROOT, 'baseline/whistle.cact')));
+const modelBytes = new Uint8Array(readFileSync(resolve(ROOT, 'models/whistle.cact')));
 
 const br11 = (b) => brotliCompressSync(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).byteLength;
 console.log(

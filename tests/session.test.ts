@@ -8,7 +8,7 @@ import { concatClips, loadLibriSpeechClips, wordEdits } from './helpers.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const mtWasm = new Uint8Array(readFileSync(resolve(ROOT, 'dist-wasm/warp_stt_mt.wasm')));
-const cactBytes = new Uint8Array(readFileSync(resolve(ROOT, 'baseline/whistle.cact')));
+const cactBytes = new Uint8Array(readFileSync(resolve(ROOT, 'models/whistle.cact')));
 const clips = loadLibriSpeechClips(ROOT);
 
 describe('TranscriptionSession (Half-Duplex & Full-Duplex)', () => {
@@ -24,17 +24,15 @@ describe('TranscriptionSession (Half-Duplex & Full-Duplex)', () => {
     await engine.dispose();
   });
 
-  it('resolves full-duplex latency presets and half-duplex defaults cleanly', () => {
-    const fast = resolveSessionConfig({ mode: 'full-duplex', preset: 'fast' });
+  it('resolves 3-stop full-duplex tradeoff (speed / balanced / quality) and half-duplex defaults cleanly', () => {
+    const speed = resolveSessionConfig({ mode: 'full-duplex', preset: 'speed' });
     const balanced = resolveSessionConfig({ mode: 'full-duplex', preset: 'balanced' });
-    const accurate = resolveSessionConfig({ mode: 'full-duplex', preset: 'accurate' });
-    const ultra = resolveSessionConfig({ mode: 'full-duplex', preset: 'ultra' });
+    const quality = resolveSessionConfig({ mode: 'full-duplex', preset: 'quality' });
     const half = resolveSessionConfig({ mode: 'half-duplex' });
 
-    expect(Object.keys(LATENCY_PRESETS)).toEqual(['fast', 'balanced', 'accurate', 'ultra']);
-    expect(fast.commitLagMs).toBeLessThan(balanced.commitLagMs);
-    expect(balanced.commitLagMs).toBeLessThan(accurate.commitLagMs);
-    expect(accurate.commitLagMs).toBeLessThan(ultra.commitLagMs);
+    expect(Object.keys(LATENCY_PRESETS)).toEqual(['speed', 'balanced', 'quality']);
+    expect(speed.commitLagMs).toBeLessThan(balanced.commitLagMs);
+    expect(balanced.commitLagMs).toBeLessThan(quality.commitLagMs);
     expect(half.mode).toBe('half-duplex');
     expect(half.maxWindowMs).toBe(24_000);
   });
@@ -72,11 +70,11 @@ describe('TranscriptionSession (Half-Duplex & Full-Duplex)', () => {
     expect((wordEdits(ref, finLong.text).edits / wordEdits(ref, finLong.text).words) * 100).toBeLessThan(3.0);
   });
 
-  it('Full-Duplex: guarantees strictly immutable committed text and real fast-vs-accurate latency tradeoff', () => {
+  it('Full-Duplex: guarantees strictly immutable committed text and real speed-vs-quality latency tradeoff', () => {
     const clip = clips[5]; // 13.2s utterance
     const chunk = Math.round(0.25 * SAMPLE_RATE);
 
-    const run = (preset: 'fast' | 'accurate') => {
+    const run = (preset: 'speed' | 'quality') => {
       const s = engine.createSession({ mode: 'full-duplex', preset });
       let prevCommitted = '';
       let firstCommitMs = Infinity;
@@ -91,20 +89,22 @@ describe('TranscriptionSession (Half-Duplex & Full-Duplex)', () => {
       }
       const fin = s.finalize();
       expect(fin.committed.startsWith(prevCommitted)).toBe(true);
+      expect(fin.stats.lastTtftMs).toBeGreaterThan(0);
+      expect(fin.stats.tokensPerSec).toBeGreaterThan(100);
       return { firstCommitMs, fin };
     };
 
-    const fastRes = run('fast');
-    const accRes = run('accurate');
-    expect(fastRes.firstCommitMs).toBeLessThan(accRes.firstCommitMs);
-    expect(accRes.fin.stats.realtimeMisses).toBe(0);
-    expect(wordEdits(clip.text, accRes.fin.committed).edits).toBeLessThanOrEqual(1);
+    const speedRes = run('speed');
+    const qualityRes = run('quality');
+    expect(speedRes.firstCommitMs).toBeLessThan(qualityRes.firstCommitMs);
+    expect(qualityRes.fin.stats.realtimeMisses).toBe(0);
+    expect(wordEdits(clip.text, qualityRes.fin.committed).edits).toBeLessThanOrEqual(1);
   });
 
   it('Full-Duplex: sustains continuous > 50s unbounded streaming via StreamAtt trimming', () => {
     const { pcm: cont, ref } = concatClips(clips.slice(0, 6));
 
-    const session = engine.createSession({ mode: 'full-duplex', preset: 'accurate', maxWindowMs: 14_000, keepContextMs: 3_500 });
+    const session = engine.createSession({ mode: 'full-duplex', preset: 'quality', maxWindowMs: 14_000, keepContextMs: 3_500 });
     const chunk = Math.round(0.25 * SAMPLE_RATE);
     let prev = '';
     for (let off = 0; off < cont.length; off += chunk) {

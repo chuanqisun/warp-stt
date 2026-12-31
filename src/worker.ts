@@ -15,7 +15,8 @@ import type {
   TranscriptUpdate,
 } from './types.js';
 
-export type WorkerInitOptions = Omit<EngineOptions, 'loadWasm' | 'onProgress' | 'wasmBaseUrl'> & {
+export type WorkerInitOptions = Omit<EngineOptions, 'loadWasm' | 'onProgress' | 'wasmBaseUrl' | 'modelUrl'> & {
+  modelUrl?: string;
   wasmBaseUrl?: string;
 };
 

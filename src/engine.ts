@@ -20,7 +20,6 @@ import {
 import { detectCapabilities, isNodeRuntime } from './capabilities.js';
 import { TranscriptionSession } from './session.js';
 import {
-  DEFAULT_MODEL_URL,
   SAMPLE_RATE,
   SUPPORTED_LANGUAGES,
   type EncodeStats,
@@ -95,6 +94,14 @@ export function computeWhistleGain(pcm: Float32Array): number {
   return p99 > 1e-6 ? 0.1 / p99 : 1.0;
 }
 
+function normalizeCdnAssetUrl(url: URL): URL {
+  if (url.hostname === 'esm.sh') {
+    const fixed = url.href.replace(/\/(?:es\d{4}|esnext|denonext)\/(?:.*\/)?(dist-wasm|models)\//, '/$1/');
+    if (fixed !== url.href) return new URL(fixed);
+  }
+  return url;
+}
+
 function resolveWasmUrl(filename: string, baseUrl?: string | URL): URL {
   if (baseUrl instanceof URL) {
     const norm = baseUrl.href.endsWith('/') ? baseUrl : new URL(`${baseUrl.href}/`);
@@ -109,7 +116,15 @@ function resolveWasmUrl(filename: string, baseUrl?: string | URL): URL {
       import.meta.url;
     return new URL(`${norm}${filename}`, origin);
   }
-  return new URL(filename, new URL(/* @vite-ignore */ '../dist-wasm/', import.meta.url));
+  // Static `new URL(..., import.meta.url)` so Vite bundles automatically & esm.sh / Node resolve relative to package root
+  const url = filename === 'warp_stt_mt.wasm'
+    ? new URL('../dist-wasm/warp_stt_mt.wasm', import.meta.url)
+    : new URL('../dist-wasm/warp_stt_st.wasm', import.meta.url);
+  return normalizeCdnAssetUrl(url);
+}
+
+function defaultModelUrl(): URL {
+  return normalizeCdnAssetUrl(new URL('../models/whistle.cact', import.meta.url));
 }
 
 async function fetchBinary(
@@ -288,7 +303,7 @@ export class SpeechEngine implements SpeechRecognizer {
 
     const modelBytes =
       options.modelBytes ??
-      (await fetchBinary(options.modelUrl ?? DEFAULT_MODEL_URL, 'model', options.onProgress));
+      (await fetchBinary(options.modelUrl ?? defaultModelUrl(), 'model', options.onProgress));
 
     options.onProgress?.({ phase: 'init', loaded: 0, total: 1 });
     const engine = new SpeechEngine(wasmBytes, modelBytes, { threads: desiredThreads });
@@ -406,12 +421,12 @@ export class SpeechEngine implements SpeechRecognizer {
       text: fin.text,
       tokenIds: [],
       words: options.timestamps ? fin.words : undefined,
-      ttftMs: totalMs,
+      ttftMs: fin.stats.lastTtftMs,
       decodeMs: totalMs,
       totalMs,
       audioSec,
       xRealtime: totalMs > 0 ? (audioSec * 1000) / totalMs : 0,
-      tokensPerSec: 0,
+      tokensPerSec: fin.stats.tokensPerSec,
       encode: { melFrames: 0, encoderFrames: 0, melMs: 0, stemMs: 0, encoderMs: 0, totalMs: 0 },
       beamSize: Math.max(1, Math.min(MAX_BEAMS, Math.round(options.beamSize ?? MAX_BEAMS))),
     };

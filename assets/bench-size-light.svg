@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 318" width="880" height="318" role="img" aria-label="warp-stt WebAssembly runtime footprint comparison">
+  <rect x="0.5" y="0.5" width="879" height="317" rx="12" fill="#ffffff" stroke="#e4e4e7" stroke-width="1" />
+  <text x="28" y="38" fill="#09090b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="-0.3">WebAssembly Engine Footprint (Zero C / Zero Rust)</text>
+  <text x="28" y="58" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">Compiled .wasm engine size in KB (linear scale, lower is smaller) · solid = brotli-11, tint = raw unpacked</text>
+  <rect x="674" y="22" width="178" height="26" rx="13" fill="#fdf2f8" stroke="#fbcfe8" stroke-width="1" />
+  <circle cx="689" cy="35" r="4" fill="#e11d74" />
+  <text x="700" y="39" fill="#be185d" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700">42.6× SMALLER WASM</text>
+  <rect x="28" y="74" width="824" height="1" fill="#ececef" />
+  <rect x="244" y="84" width="12" height="8" rx="2" fill="#a1a1aa" />
+  <text x="261" y="92" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10">Brotli-11 transfer</text>
+  <rect x="376" y="84" width="12" height="8" rx="2" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1" />
+  <text x="393" y="92" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10">Raw .wasm binary</text>
+  <rect x="244" y="106" width="1" height="148" fill="#d4d4d8" />
+  <text x="244" y="268" text-anchor="middle" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">0 KB</text>
+  <line x1="339" y1="106" x2="339" y2="254" stroke="#f1f1f4" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="339" y="268" text-anchor="middle" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">350 KB</text>
+  <line x1="434" y1="106" x2="434" y2="254" stroke="#f1f1f4" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="434" y="268" text-anchor="middle" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">700 KB</text>
+  <line x1="529" y1="106" x2="529" y2="254" stroke="#f1f1f4" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="529" y="268" text-anchor="middle" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">1050 KB</text>
+  <line x1="624" y1="106" x2="624" y2="254" stroke="#f1f1f4" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="624" y="268" text-anchor="middle" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">1400 KB</text>
+  <text x="230" y="129" text-anchor="end" fill="#09090b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700">warp_stt_mt.wasm</text>
+  <text x="230" y="142" text-anchor="end" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5">4T Relaxed SIMD + SAB</text>
+  <rect x="244" y="118" width="9" height="24" rx="4" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1" />
+  <rect x="244" y="118" width="4" height="24" rx="4" fill="#e11d74" />
+  <text x="263" y="134" fill="#e11d74" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700">32.3 KB</text>
+  <text x="321" y="134" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5">(8.7 KB brotli-11)</text>
+  <text x="230" y="175" text-anchor="end" fill="#09090b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700">warp_stt_st.wasm</text>
+  <text x="230" y="188" text-anchor="end" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5">1T Relaxed SIMD Fallback</text>
+  <rect x="244" y="164" width="9" height="24" rx="4" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1" />
+  <rect x="244" y="164" width="4" height="24" rx="4" fill="#18181b" />
+  <text x="263" y="180" fill="#09090b" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700">32.2 KB</text>
+  <text x="321" y="180" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5">(8.6 KB brotli-11)</text>
+  <text x="230" y="221" text-anchor="end" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500">cactus.wasm</text>
+  <text x="230" y="234" text-anchor="end" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5">Official Upstream Runtime</text>
+  <rect x="244" y="210" width="373.6" height="24" rx="4" fill="#f4f4f5" stroke="#d4d4d8" stroke-width="1" />
+  <rect x="244" y="210" width="100.1" height="24" rx="4" fill="#a1a1aa" />
+  <text x="627.6" y="226" fill="#52525b" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700">1,376.4 KB</text>
+  <text x="705.6" y="226" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5">(368.7 KB brotli-11)</text>
+  <rect x="28" y="278" width="824" height="1" fill="#ececef" />
+  <text x="28" y="298" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5">Both engines share the identical 16.92 MB multilingual Whistle model (15.86 MB brotli-6). Half-Duplex 95s finalize: 86.6 ms vs 865.2 ms Batch (10× faster).</text>
+</svg>

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 370" width="880" height="370" role="img" aria-label="warp-stt Word Error Rate across 7 English domains and LibriSpeech-24">
+  <rect x="0.5" y="0.5" width="879" height="369" rx="12" fill="#0a0a0c" stroke="#22222a" stroke-width="1" />
+  <text x="28" y="38" fill="#f4f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="-0.3">Word Error Rate Across 7 Blind English Domains + LibriSpeech-24</text>
+  <text x="28" y="58" fill="#a0a3b1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">Lower WER is better · 5-beam parity (18.96% vs. 18.83% overall on 5,370 words · 0.80% on 95s Full-Duplex stream)</text>
+  <rect x="668" y="22" width="184" height="26" rx="13" fill="#1a0c15" stroke="#5e1c3f" stroke-width="1" />
+  <circle cx="683" cy="35" r="4" fill="#ff2e93" />
+  <text x="694" y="39" fill="#ff73b7" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700">3.58% LS-24 WER</text>
+  <rect x="28" y="74" width="824" height="1" fill="#1d1d26" />
+  <rect x="210" y="84" width="12" height="8" rx="2" fill="#ff2e93" />
+  <text x="227" y="92" fill="#6e7180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10">warp-stt (4T/1T, bit-exact)</text>
+  <rect x="388" y="84" width="12" height="8" rx="2" fill="#4c4f5e" />
+  <text x="405" y="92" fill="#6e7180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10">cactus.wasm (official 1T)</text>
+  <rect x="210" y="102" width="1" height="224" fill="#2c2c38" />
+  <text x="210" y="340" text-anchor="middle" fill="#6e7180" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">0%</text>
+  <line x1="334.4" y1="102" x2="334.4" y2="326" stroke="#1c1c24" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="334.4" y="340" text-anchor="middle" fill="#6e7180" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">10%</text>
+  <line x1="458.9" y1="102" x2="458.9" y2="326" stroke="#1c1c24" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="458.9" y="340" text-anchor="middle" fill="#6e7180" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">20%</text>
+  <line x1="583.3" y1="102" x2="583.3" y2="326" stroke="#1c1c24" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="583.3" y="340" text-anchor="middle" fill="#6e7180" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">30%</text>
+  <line x1="707.8" y1="102" x2="707.8" y2="326" stroke="#1c1c24" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="707.8" y="340" text-anchor="middle" fill="#6e7180" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">40%</text>
+  <text x="198" y="121" text-anchor="end" fill="#f4f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">LibriSpeech-24</text>
+  <rect x="210" y="109" width="44.6" height="9" rx="2" fill="#ff2e93" />
+  <rect x="210" y="119" width="52.4" height="8" rx="2" fill="#4c4f5e" />
+  <text x="270.4" y="121" fill="#a0a3b1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">3.6% vs 4.2%</text>
+  <text x="198" y="148" text-anchor="end" fill="#f4f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">LS Clean (40)</text>
+  <rect x="210" y="136" width="61" height="9" rx="2" fill="#ff2e93" />
+  <rect x="210" y="146" width="58.5" height="8" rx="2" fill="#4c4f5e" />
+  <text x="279" y="148" fill="#a0a3b1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">4.9% vs 4.7%</text>
+  <text x="198" y="175" text-anchor="end" fill="#f4f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">LS Other (40)</text>
+  <rect x="210" y="163" width="133.2" height="9" rx="2" fill="#ff2e93" />
+  <rect x="210" y="173" width="140.6" height="8" rx="2" fill="#4c4f5e" />
+  <text x="358.6" y="175" fill="#a0a3b1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">10.7% vs 11.3%</text>
+  <text x="198" y="202" text-anchor="end" fill="#f4f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">Earnings-22 (40)</text>
+  <rect x="210" y="190" width="141.9" height="9" rx="2" fill="#ff2e93" />
+  <rect x="210" y="200" width="139.4" height="8" rx="2" fill="#4c4f5e" />
+  <text x="359.9" y="202" fill="#a0a3b1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">11.4% vs 11.2%</text>
+  <text x="198" y="229" text-anchor="end" fill="#f4f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">People's Clean (40)</text>
+  <rect x="210" y="217" width="268.8" height="9" rx="2" fill="#ff2e93" />
+  <rect x="210" y="227" width="257.6" height="8" rx="2" fill="#4c4f5e" />
+  <text x="486.8" y="229" fill="#a0a3b1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">21.6% vs 20.7%</text>
+  <text x="198" y="256" text-anchor="end" fill="#f4f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">People's Dirty (40)</text>
+  <rect x="210" y="244" width="263.8" height="9" rx="2" fill="#ff2e93" />
+  <rect x="210" y="254" width="262.6" height="8" rx="2" fill="#4c4f5e" />
+  <text x="481.8" y="256" fill="#a0a3b1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">21.2% vs 21.1%</text>
+  <text x="198" y="283" text-anchor="end" fill="#f4f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">AMI Meetings (40)</text>
+  <rect x="210" y="271" width="387" height="9" rx="2" fill="#ff2e93" />
+  <rect x="210" y="281" width="395.7" height="8" rx="2" fill="#4c4f5e" />
+  <text x="613.7" y="283" fill="#a0a3b1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">31.1% vs 31.8%</text>
+  <text x="198" y="310" text-anchor="end" fill="#f4f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">UK/IE Dialects (40)</text>
+  <rect x="210" y="298" width="504" height="9" rx="2" fill="#ff2e93" />
+  <rect x="210" y="308" width="501.5" height="8" rx="2" fill="#4c4f5e" />
+  <text x="722" y="310" fill="#a0a3b1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">40.5% vs 40.3%</text>
+  <text x="28" y="358" fill="#6e7180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5">Half-Duplex matches Batch bit-exactly (0.00% WER loss on <= 24 s). Full-Duplex 95s continuous stream: 0.80% WER (2/251) at 30.5 ms mean pass, 0 misses.</text>
+</svg>

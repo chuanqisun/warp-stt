@@ -39,10 +39,9 @@ export const LATENCY_PRESETS: Record<
     'preset' | 'hopMs' | 'commitLagMs' | 'stabilitySpanMs' | 'tailGuardWords' | 'tailPadFrames' | 'minStartMs' | 'maxWindowMs' | 'keepContextMs'
   >
 > = {
-  fast:     { preset: 'fast',     hopMs: 250, commitLagMs: 480,   stabilitySpanMs: 250,   tailGuardWords: 0, tailPadFrames: 0, minStartMs: 0,     maxWindowMs: 12_000, keepContextMs: 3_000 },
-  balanced: { preset: 'balanced', hopMs: 250, commitLagMs: 640,   stabilitySpanMs: 750,   tailGuardWords: 1, tailPadFrames: 6, minStartMs: 1_500, maxWindowMs: 14_000, keepContextMs: 3_500 },
-  accurate: { preset: 'accurate', hopMs: 250, commitLagMs: 960,   stabilitySpanMs: 1_000, tailGuardWords: 2, tailPadFrames: 6, minStartMs: 1_500, maxWindowMs: 14_000, keepContextMs: 3_500 },
-  ultra:    { preset: 'ultra',    hopMs: 250, commitLagMs: 1_600, stabilitySpanMs: 0,     tailGuardWords: 0, tailPadFrames: 0, minStartMs: 0,     maxWindowMs: 16_000, keepContextMs: 4_000 },
+  speed:    { preset: 'speed',    hopMs: 250, commitLagMs: 480, stabilitySpanMs: 250,   tailGuardWords: 0, tailPadFrames: 0, minStartMs: 0,     maxWindowMs: 12_000, keepContextMs: 3_000 },
+  balanced: { preset: 'balanced', hopMs: 250, commitLagMs: 640, stabilitySpanMs: 750,   tailGuardWords: 1, tailPadFrames: 6, minStartMs: 1_500, maxWindowMs: 14_000, keepContextMs: 3_500 },
+  quality:  { preset: 'quality',  hopMs: 250, commitLagMs: 960, stabilitySpanMs: 1_000, tailGuardWords: 2, tailPadFrames: 6, minStartMs: 1_500, maxWindowMs: 14_000, keepContextMs: 3_500 },
 };
 
 export function resolveSessionConfig(options: SessionOptions = {}): ResolvedSessionConfig {
@@ -104,7 +103,11 @@ export class TranscriptionSession implements RecognitionSession {
   private frontloadedMs = 0;
   private finalizeMs = 0;
   private totalComputeMs = 0;
+  private totalDecodeMs = 0;
+  private totalTokens = 0;
   private lastPassMs = 0;
+  private lastTtftMs = 0;
+  private lastTokensPerSec = 0;
   private maxPassMs = 0;
   private trimCount = 0;
   private realtimeMisses = 0;
@@ -146,7 +149,11 @@ export class TranscriptionSession implements RecognitionSession {
     this.frontloadedMs = 0;
     this.finalizeMs = 0;
     this.totalComputeMs = 0;
+    this.totalDecodeMs = 0;
+    this.totalTokens = 0;
     this.lastPassMs = 0;
+    this.lastTtftMs = 0;
+    this.lastTokensPerSec = 0;
     this.maxPassMs = 0;
     this.trimCount = 0;
     this.realtimeMisses = 0;
@@ -226,7 +233,7 @@ export class TranscriptionSession implements RecognitionSession {
       timestamps: true,
     });
     this.finalizeMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
-    this.recordPass(res.totalMs, true);
+    this.recordPass(res, true);
     this.commitPrefix(res.tokenIds, res.tokenFrames, res.tokenIds.length);
     return this.buildUpdate('', true);
   }
@@ -239,7 +246,7 @@ export class TranscriptionSession implements RecognitionSession {
       prefixIds: this.activeCommittedIds,
       timestamps: true,
     });
-    this.recordPass(res.totalMs, true);
+    this.recordPass(res, true);
     this.frontloadedPasses++;
     this.frontloadedMs += res.totalMs;
 
@@ -272,7 +279,7 @@ export class TranscriptionSession implements RecognitionSession {
       prefixIds: this.activeCommittedIds,
       timestamps: true,
     });
-    this.recordPass(res.totalMs, isFinal);
+    this.recordPass(res, isFinal);
 
     const tokenFrames = res.tokenFrames ?? new Array<number>(res.tokenIds.length).fill(0);
     const spans = this.engine.tokenizer.splitWordSpans(res.tokenIds, tokenFrames);
@@ -401,12 +408,19 @@ export class TranscriptionSession implements RecognitionSession {
     this.trimCount++;
   }
 
-  private recordPass(ms: number, isBackgroundOrFinal: boolean): void {
+  private recordPass(
+    res: { totalMs: number; decodeMs: number; ttftMs: number; tokensPerSec: number; tokenIds: readonly number[] },
+    isBackgroundOrFinal: boolean,
+  ): void {
     this.passes++;
-    this.lastPassMs = ms;
-    this.totalComputeMs += ms;
-    if (ms > this.maxPassMs) this.maxPassMs = ms;
-    if (!isBackgroundOrFinal && ms > this.config.hopMs) this.realtimeMisses++;
+    this.lastPassMs = res.totalMs;
+    this.lastTtftMs = res.ttftMs;
+    this.lastTokensPerSec = res.tokensPerSec;
+    this.totalComputeMs += res.totalMs;
+    this.totalDecodeMs += res.decodeMs;
+    this.totalTokens += res.tokenIds.length + 1;
+    if (res.totalMs > this.maxPassMs) this.maxPassMs = res.totalMs;
+    if (!isBackgroundOrFinal && res.totalMs > this.config.hopMs) this.realtimeMisses++;
   }
 
   private appendCommittedWords(
@@ -434,12 +448,16 @@ export class TranscriptionSession implements RecognitionSession {
 
   private snapshotStats(): SessionStats {
     const totalAudioMs = (this.totalIngestedSamples / SAMPLE_RATE) * 1000;
+    const avgTps = this.totalDecodeMs > 0 ? this.totalTokens / (this.totalDecodeMs / 1000) : this.lastTokensPerSec;
     return {
       passes: this.passes,
       frontloadedPasses: this.frontloadedPasses,
       frontloadedMs: +this.frontloadedMs.toFixed(1),
       finalizeMs: +this.finalizeMs.toFixed(1),
       lastPassMs: +this.lastPassMs.toFixed(1),
+      lastTtftMs: +this.lastTtftMs.toFixed(1),
+      tokensPerSec: Math.round(avgTps),
+      totalTokens: this.totalTokens,
       meanPassMs: this.passes > 0 ? +(this.totalComputeMs / this.passes).toFixed(1) : 0,
       maxPassMs: +this.maxPassMs.toFixed(1),
       activeWindowSec: +(this.pcmLen / SAMPLE_RATE).toFixed(2),

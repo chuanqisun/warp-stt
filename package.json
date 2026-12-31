@@ -4,12 +4,27 @@
   "version": "0.1.0",
   "description": "Faster-than-light pure handwritten WebAssembly (WABT) Relaxed-SIMD speech recognition for the web (Batch, Half-Duplex, Full-Duplex)",
   "license": "Apache-2.0",
+  "author": "Chuanqi Sun",
+  "homepage": "https://chuanqisun.github.io/warp-stt/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chuanqisun/warp-stt.git"
+  },
+  "bugs": {
+    "url": "https://github.com/chuanqisun/warp-stt/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "sideEffects": false,
   "files": [
     "dist",
     "dist-wasm",
+    "models",
     "docs",
+    "LICENSE",
+    "NOTICE",
     "README.md"
   ],
   "main": "./dist/index.js",
@@ -22,7 +37,7 @@
     },
     "./engine": {
       "types": "./dist/engine-entry.d.ts",
-      "import": "./dist/engine.js"
+      "import": "./dist/engine-entry.js"
     },
     "./audio": {
       "types": "./dist/audio.d.ts",
@@ -36,12 +51,13 @@
       "types": "./dist/worker.d.ts",
       "import": "./dist/worker.js"
     },
+    "./model": "./models/whistle.cact",
     "./wasm/warp_stt_mt.wasm": "./dist-wasm/warp_stt_mt.wasm",
     "./wasm/warp_stt_st.wasm": "./dist-wasm/warp_stt_st.wasm"
   },
   "scripts": {
     "build:wasm": "bash scripts/build-wasm.sh",
-    "build:lib": "vite build && tsc --emitDeclarationOnly",
+    "build:lib": "rm -rf dist && tsc",
     "build": "npm run build:wasm && npm run build:lib",
     "typecheck": "tsc --noEmit && tsc -p demo/tsconfig.json --noEmit",
     "test": "vitest run",
@@ -51,7 +67,8 @@
     "fetch:data:diverse": "python3 scripts/fetch_en_diverse.py",
     "dev:demo": "vite --config demo/vite.config.ts",
     "build:demo": "tsc -p demo/tsconfig.json --noEmit && vite build --config demo/vite.config.ts",
-    "preview:demo": "vite preview --config demo/vite.config.ts"
+    "preview:demo": "vite preview --config demo/vite.config.ts",
+    "prepublishOnly": "npm run build && npm run typecheck && npm test"
   },
   "keywords": [
     "stt",
@@ -64,6 +81,7 @@
     "webassembly",
     "wasm",
     "simd",
+    "relaxed-simd",
     "wabt",
     "whistle",
     "browser-ai"

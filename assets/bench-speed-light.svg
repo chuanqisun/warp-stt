@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 312" width="880" height="312" role="img" aria-label="warp-stt WebAssembly ASR throughput comparison">
+  <rect x="0.5" y="0.5" width="879" height="311" rx="12" fill="#ffffff" stroke="#e4e4e7" stroke-width="1" />
+  <text x="28" y="38" fill="#09090b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="-0.3">Multilingual ASR Throughput in WebAssembly (5-Beam)</text>
+  <text x="28" y="58" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">280-clip 7-domain blind English benchmark (1,984.7 s, 5,370 words · × real time, higher is faster)</text>
+  <rect x="688" y="22" width="164" height="26" rx="13" fill="#fdf2f8" stroke="#fbcfe8" stroke-width="1" />
+  <circle cx="703" cy="35" r="4" fill="#e11d74" />
+  <text x="714" y="39" fill="#be185d" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700">15.7× FASTER (4T)</text>
+  <rect x="28" y="74" width="824" height="1" fill="#ececef" />
+  <rect x="244" y="96" width="1" height="152" fill="#d4d4d8" />
+  <text x="244" y="90" text-anchor="middle" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">0×</text>
+  <line x1="341.5" y1="96" x2="341.5" y2="248" stroke="#f1f1f4" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="341.5" y="90" text-anchor="middle" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">50×</text>
+  <line x1="439" y1="96" x2="439" y2="248" stroke="#f1f1f4" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="439" y="90" text-anchor="middle" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">100×</text>
+  <line x1="536.5" y1="96" x2="536.5" y2="248" stroke="#f1f1f4" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="536.5" y="90" text-anchor="middle" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">150×</text>
+  <line x1="634" y1="96" x2="634" y2="248" stroke="#f1f1f4" stroke-width="1" stroke-dasharray="3,3" />
+  <text x="634" y="90" text-anchor="middle" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">200×</text>
+  <text x="230" y="127" text-anchor="end" fill="#09090b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700">warp-stt (4T MT)</text>
+  <text x="230" y="140" text-anchor="end" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5">Pure-WABT Relaxed · SAB Pool</text>
+  <rect x="244" y="116" width="351.4" height="24" rx="4" fill="#e11d74" />
+  <text x="605.4" y="132" fill="#e11d74" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700">180.2× RT</text>
+  <text x="677.4" y="132" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5">13.3 ms TTFT · 15.7× faster</text>
+  <text x="230" y="175" text-anchor="end" fill="#09090b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700">warp-stt (1T ST)</text>
+  <text x="230" y="188" text-anchor="end" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5">Pure-WABT Relaxed · Zero SAB</text>
+  <rect x="244" y="164" width="168.3" height="24" rx="4" fill="#18181b" />
+  <text x="422.3" y="180" fill="#09090b" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700">86.3× RT</text>
+  <text x="494.3" y="180" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5">36.3 ms TTFT · 7.5× faster</text>
+  <text x="230" y="223" text-anchor="end" fill="#52525b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500">cactus.wasm (1T)</text>
+  <text x="230" y="236" text-anchor="end" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.5">Official Upstream · 5-Beam</text>
+  <rect x="244" y="212" width="22.4" height="24" rx="4" fill="#a1a1aa" />
+  <text x="276.4" y="228" fill="#52525b" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700">11.5× RT</text>
+  <text x="348.4" y="228" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5">216.0 ms TTFT (baseline)</text>
+  <rect x="28" y="264" width="824" height="1" fill="#ececef" />
+  <text x="28" y="282" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5">Measured on AMD Ryzen AI 9 HX PRO 370 (Linux, Node v26.7.0, V8 WASM). All runs use full multilingual whistle.cact (7 languages, batched 5-beam).</text>
+  <text x="28" y="298" fill="#71717a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5">On LibriSpeech-24 (475 words), warp-stt achieves 3.58% WER vs. cactus.wasm's 4.21% WER at 161.9× RT (4T) and 76.7× RT (1T).</text>
+</svg>

@@ -3,20 +3,42 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Warp STT — Minimal Single-HTML Example (esm.sh)</title>
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>warp-stt — Minimal esm.sh Example</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        margin: 48px auto;
+        max-width: 560px;
+        padding: 0 20px;
+        background: light-dark(#fff, #000);
+        color: light-dark(#000, #fff);
+        font: 16px/1.6 system-ui, sans-serif;
+      }
+      .modes { display: flex; gap: 16px; margin-bottom: 14px; font-size: 14px; }
+      button {
+        padding: 8px 18px;
+        border: 1px solid currentColor;
+        border-radius: 6px;
+        background: light-dark(#000, #fff);
+        color: light-dark(#fff, #000);
+        font: 600 14px system-ui, sans-serif;
+        cursor: pointer;
+      }
+      button:disabled { opacity: 0.4; cursor: default; }
+      p.out { margin-top: 18px; min-height: 72px; font-size: 18px; }
+      .pending { color: light-dark(#737373, #7a7a7a); }
+    </style>
   </head>
   <body>
-    <h1>Warp STT — Minimal esm.sh Example</h1>
-    <p>Zero build step: imports <code>warp-stt</code> directly from <code>esm.sh</code> and downloads Whistle weights from HuggingFace.</p>
-
-    <div>
+    <div class="modes">
       <label><input type="radio" name="mode" value="full-duplex" checked /> Full-Duplex</label>
       <label><input type="radio" name="mode" value="half-duplex" /> Half-Duplex</label>
       <label><input type="radio" name="mode" value="batch" /> Batch</label>
     </div>
-    <br />
-    <button id="toggle" disabled>Loading model...</button>
-    <p><span id="committed"></span> <em id="pending"></em></p>
+    <button id="toggle" disabled>Loading…</button>
+    <p class="out"><span id="committed"></span><span id="pending" class="pending"></span></p>
 
     <script type="module">
       // Import directly from esm.sh in any browser page (no build step required):
@@ -27,13 +49,7 @@
       const pending = document.getElementById('pending');
       const getMode = () => document.querySelector('input[name="mode"]:checked').value;
 
-      const engine = await SpeechEngine.create({
-        onProgress: ({ phase, loaded, total }) => {
-          btn.textContent = total
-            ? `Loading ${phase} (${Math.round((loaded / total) * 100)}%)...`
-            : `Initializing ${phase}...`;
-        },
-      });
+      const engine = await SpeechEngine.create();
       btn.textContent = 'Start Mic';
       btn.disabled = false;
 
@@ -47,8 +63,7 @@
           if (recorder) {
             const { pcm } = await recorder.stop();
             recorder = null;
-            const res = engine.transcribe(pcm, { language: 'en' });
-            committed.textContent = res.text;
+            committed.textContent = engine.transcribe(pcm).text;
             pending.textContent = '';
           } else {
             await mic.stop();
@@ -66,17 +81,15 @@
         committed.textContent = '';
         pending.textContent = '';
         const mode = getMode();
-
         if (mode === 'batch') {
           recorder = new AudioRecorder();
           await recorder.start();
         } else {
           session = engine.createSession({
             mode,
-            language: 'en',
             onUpdate: (u) => {
               committed.textContent = u.committed;
-              pending.textContent = u.pending;
+              pending.textContent = u.pending ? (u.committed ? ` ${u.pending}` : u.pending) : '';
             },
           });
           mic = new MicrophoneCapture();

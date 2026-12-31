@@ -16,8 +16,8 @@ export type TranscriptionMode = 'batch' | 'half-duplex' | 'full-duplex';
 /** Streaming session modes (chunked audio input via `createSession()`). */
 export type StreamMode = 'half-duplex' | 'full-duplex';
 
-/** Calibrated latency-vs-quality presets for full-duplex streaming (`SimulAlign` Pareto frontier). */
-export type LatencyPreset = 'fast' | 'balanced' | 'accurate' | 'ultra';
+/** 3-position latency-vs-accuracy slider for full-duplex streaming (`balanced` default; `quality` = accurate). */
+export type LatencyPreset = 'speed' | 'balanced' | 'quality';
 
 export interface RuntimeCapabilities {
   simd: boolean;
@@ -50,11 +50,11 @@ export type BinaryLoader = (filename: string) => Promise<ArrayBuffer | Uint8Arra
 export interface EngineOptions {
   /** Number of WASM worker threads (`1` = single-threaded, `2..8` = shared-memory pool; default: auto). */
   threads?: number;
-  /** URL of `.cact` model weights (defaults to HuggingFace `whistle.cact`). */
-  modelUrl?: string;
-  /** Pre-loaded `.cact` model bytes (bypasses `modelUrl` fetch). */
+  /** Optional override URL for `.cact` model weights (defaults to the bundled `models/whistle.cact`). */
+  modelUrl?: string | URL;
+  /** Pre-loaded `.cact` model bytes (bypasses default bundled model fetch). */
   modelBytes?: Uint8Array;
-  /** Base URL or directory containing `warp_stt_{mt,st}.wasm` (defaults to package `../dist-wasm/`). */
+  /** Optional override base URL containing `warp_stt_{mt,st}.wasm` (defaults to bundled `dist-wasm/`). */
   wasmBaseUrl?: string | URL;
   /** Explicit URL for multi-threaded WASM binary (`warp_stt_mt.wasm`). */
   wasmMtUrl?: string;
@@ -171,6 +171,9 @@ export interface SessionStats {
   frontloadedMs: number;
   finalizeMs: number;
   lastPassMs: number;
+  lastTtftMs: number;
+  tokensPerSec: number;
+  totalTokens: number;
   meanPassMs: number;
   maxPassMs: number;
   activeWindowSec: number;

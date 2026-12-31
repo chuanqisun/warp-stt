@@ -4,6 +4,7 @@ build/
 .tools/
 demo/dist/
 *.wav
+!demo/src/assets/sample.wav
 *.log
 .DS_Store
 

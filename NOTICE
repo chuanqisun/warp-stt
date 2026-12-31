@@ -1,0 +1,14 @@
+Warp STT
+Faster-than-light speech recognition for the web.
+
+This project reuses the Apache-2.0 licensed multilingual Whistle acoustic and
+decoder weights (`models/whistle.cact`) from Cactus Compute
+(https://huggingface.co/Cactus-Compute/whistle), and does not use the Cactus
+Compute name or logo.
+
+--- Upstream Model Attribution ---
+
+Whistle (models/whistle.cact)
+Copyright Cactus Compute
+Licensed under the Apache License, Version 2.0
+https://huggingface.co/Cactus-Compute/whistle
