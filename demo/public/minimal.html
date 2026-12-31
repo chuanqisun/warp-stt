@@ -7,25 +7,48 @@
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>warp-stt — Minimal esm.sh Example</title>
     <style>
-      :root { color-scheme: light dark; }
+      :root {
+        color-scheme: light dark;
+      }
       body {
         margin: 48px auto;
         max-width: 560px;
         padding: 0 20px;
         background: light-dark(#fff, #000);
         color: light-dark(#000, #fff);
-        font: 15px/1.6 system-ui, sans-serif;
+        font:
+          15px/1.6 system-ui,
+          sans-serif;
       }
-      .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-      .modes { display: flex; gap: 16px; margin-bottom: 14px; font-size: 14px; }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+      .modes {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 14px;
+        font-size: 14px;
+      }
       .card {
         border: 1px solid light-dark(#d4d4d4, #262626);
         border-radius: 8px;
         padding: 14px 16px;
         margin-bottom: 16px;
       }
-      .card[hidden], .row[hidden], button[hidden] { display: none; }
-      .muted { color: light-dark(#737373, #7a7a7a); font-size: 13px; margin: 0 0 10px; }
+      .card[hidden],
+      .row[hidden],
+      button[hidden] {
+        display: none;
+      }
+      .muted {
+        color: light-dark(#737373, #7a7a7a);
+        font-size: 13px;
+        margin: 0 0 10px;
+      }
       button {
         height: 34px;
         padding: 0 14px;
@@ -33,7 +56,9 @@
         border-radius: 6px;
         background: transparent;
         color: inherit;
-        font: 500 13px/1 system-ui, sans-serif;
+        font:
+          500 13px/1 system-ui,
+          sans-serif;
         cursor: pointer;
       }
       button.primary {
@@ -42,17 +67,29 @@
         color: light-dark(#fff, #000);
         font-weight: 600;
       }
-      button:disabled { opacity: 0.4; cursor: default; }
-      progress { width: 100%; height: 8px; accent-color: light-dark(#000, #fff); }
-      p.out { margin-top: 18px; min-height: 72px; font-size: 18px; }
-      .pending { color: light-dark(#737373, #7a7a7a); }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      progress {
+        width: 100%;
+        height: 8px;
+        accent-color: light-dark(#000, #fff);
+      }
+      p.out {
+        margin-top: 18px;
+        min-height: 72px;
+        font-size: 18px;
+      }
+      .pending {
+        color: light-dark(#737373, #7a7a7a);
+      }
     </style>
   </head>
   <body>
     <div id="consent" class="card" hidden>
       <p class="muted">
-        Download the <strong>16.9 MB</strong> multilingual speech model to run locally in your browser.
-        Cached offline in browser storage; delete it anytime.
+        Download the <strong>16.9 MB</strong> multilingual speech model to run locally in your browser. Cached offline in browser storage; delete it anytime.
       </p>
       <div class="row" style="margin-bottom: 8px">
         <button id="download" class="primary">Download Model (16.9 MB)</button>
@@ -83,16 +120,16 @@
         hasCachedModel,
         downloadModel,
         deleteCachedModel,
-      } from 'https://esm.sh/warp-stt';
+      } from "https://esm.sh/warp-stt@0.1.1";
 
-      const consent = document.getElementById('consent');
-      const dlBtn = document.getElementById('download');
-      const dlStatus = document.getElementById('dl-status');
-      const dlBar = document.getElementById('dl-bar');
-      const btn = document.getElementById('toggle');
-      const delBtn = document.getElementById('delete-model');
-      const committed = document.getElementById('committed');
-      const pending = document.getElementById('pending');
+      const consent = document.getElementById("consent");
+      const dlBtn = document.getElementById("download");
+      const dlStatus = document.getElementById("dl-status");
+      const dlBar = document.getElementById("dl-bar");
+      const btn = document.getElementById("toggle");
+      const delBtn = document.getElementById("delete-model");
+      const committed = document.getElementById("committed");
+      const pending = document.getElementById("pending");
       const getMode = () => document.querySelector('input[name="mode"]:checked').value;
 
       let engine = null;
@@ -104,7 +141,7 @@
         dlBtn.disabled = true;
         dlBar.hidden = false;
         dlBar.value = 0;
-        dlStatus.textContent = 'Starting…';
+        dlStatus.textContent = "Starting…";
         try {
           const modelBytes = await downloadModel({
             onProgress: ({ loaded, total }) => {
@@ -114,7 +151,7 @@
               dlStatus.textContent = `${(loaded / 1e6).toFixed(1)} / ${(denom / 1e6).toFixed(1)} MB (${pct}%)`;
             },
           });
-          dlStatus.textContent = 'Unpacking weights…';
+          dlStatus.textContent = "Unpacking weights…";
           engine = await SpeechEngine.create({ modelBytes });
           consent.hidden = true;
           btn.disabled = false;
@@ -125,23 +162,26 @@
         }
       }
 
-      dlBtn.addEventListener('click', initModel);
+      dlBtn.addEventListener("click", initModel);
 
-      delBtn.addEventListener('click', async () => {
+      delBtn.addEventListener("click", async () => {
         if (mic || recorder) return;
-        if (engine) { await engine.dispose(); engine = null; }
+        if (engine) {
+          await engine.dispose();
+          engine = null;
+        }
         await deleteCachedModel();
-        committed.textContent = '';
-        pending.textContent = '';
+        committed.textContent = "";
+        pending.textContent = "";
         btn.disabled = true;
         delBtn.hidden = true;
         dlBtn.disabled = false;
         dlBar.hidden = true;
-        dlStatus.textContent = '';
+        dlStatus.textContent = "";
         consent.hidden = false;
       });
 
-      btn.addEventListener('click', async () => {
+      btn.addEventListener("click", async () => {
         if (!engine) return;
         if (mic || recorder) {
           btn.disabled = true;
@@ -149,26 +189,26 @@
             const { pcm } = await recorder.stop();
             recorder = null;
             committed.textContent = engine.transcribe(pcm).text;
-            pending.textContent = '';
+            pending.textContent = "";
           } else {
             await mic.stop();
             mic = null;
             const fin = session.finalize();
             session = null;
             committed.textContent = fin.committed;
-            pending.textContent = '';
+            pending.textContent = "";
           }
-          btn.textContent = 'Start Mic';
+          btn.textContent = "Start Mic";
           btn.disabled = false;
           delBtn.disabled = false;
           return;
         }
 
-        committed.textContent = '';
-        pending.textContent = '';
+        committed.textContent = "";
+        pending.textContent = "";
         delBtn.disabled = true;
         const mode = getMode();
-        if (mode === 'batch') {
+        if (mode === "batch") {
           recorder = new AudioRecorder();
           await recorder.start();
         } else {
@@ -176,13 +216,13 @@
             mode,
             onUpdate: (u) => {
               committed.textContent = u.committed;
-              pending.textContent = u.pending ? (u.committed ? ` ${u.pending}` : u.pending) : '';
+              pending.textContent = u.pending ? (u.committed ? ` ${u.pending}` : u.pending) : "";
             },
           });
           mic = new MicrophoneCapture();
           await mic.start({ onChunk: (pcm16k) => session?.push(pcm16k) });
         }
-        btn.textContent = 'Stop';
+        btn.textContent = "Stop";
       });
 
       // Only auto-load when already cached locally; otherwise ask user first
