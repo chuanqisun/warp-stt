@@ -2,8 +2,8 @@
 // Subpath entry `warp-stt/audio`: Decoupled PCM/WAV utilities & browser microphone capture.
 // Completely independent of `warp-stt/engine` — bring your own audio pipeline whenever preferred.
 
-import { SAMPLE_RATE } from './types.js';
-import { WORKLET_PROCESSOR_CODE, WORKLET_PROCESSOR_NAME } from './worklet-processor.js';
+import { SAMPLE_RATE } from "./types.js";
+import { WORKLET_PROCESSOR_CODE, WORKLET_PROCESSOR_NAME } from "./worklet-processor.js";
 
 export { SAMPLE_RATE };
 
@@ -15,11 +15,7 @@ export function computeRms(pcm: Float32Array): number {
 }
 
 /** Hann-windowed sinc anti-aliased resampler from `srcRate` to `dstRate` (default `16000` Hz). */
-export function resampleTo16k(
-  input: Float32Array,
-  srcRate: number,
-  dstRate: number = SAMPLE_RATE,
-): Float32Array {
+export function resampleTo16k(input: Float32Array, srcRate: number, dstRate: number = SAMPLE_RATE): Float32Array {
   if (input.length === 0 || srcRate === dstRate) {
     return srcRate === dstRate ? input : new Float32Array(0);
   }
@@ -71,11 +67,19 @@ export function encodeWav(pcm: Float32Array, sampleRate: number = SAMPLE_RATE): 
   const str = (off: number, s: string) => {
     for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i));
   };
-  str(0, 'RIFF'); dv.setUint32(4, 36 + dataBytes, true); str(8, 'WAVE');
-  str(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
-  dv.setUint32(24, sampleRate, true); dv.setUint32(28, sampleRate * 2, true);
-  dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
-  str(36, 'data'); dv.setUint32(40, dataBytes, true);
+  str(0, "RIFF");
+  dv.setUint32(4, 36 + dataBytes, true);
+  str(8, "WAVE");
+  str(12, "fmt ");
+  dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true);
+  dv.setUint16(22, 1, true);
+  dv.setUint32(24, sampleRate, true);
+  dv.setUint32(28, sampleRate * 2, true);
+  dv.setUint16(32, 2, true);
+  dv.setUint16(34, 16, true);
+  str(36, "data");
+  dv.setUint32(40, dataBytes, true);
 
   for (let i = 0, off = 44; i < pcm.length; i++, off += 2) {
     const v = Math.max(-1, Math.min(1, pcm[i]));
@@ -87,9 +91,9 @@ export function encodeWav(pcm: Float32Array, sampleRate: number = SAMPLE_RATE): 
 /** Decode RIFF WAVE (8/16/24/32-bit PCM or 32-bit IEEE float, mono or multi-channel) to mono Float32 PCM. */
 export function decodeWav(wavBytes: Uint8Array): { pcm: Float32Array; sampleRate: number; channels: number } {
   const dv = new DataView(wavBytes.buffer, wavBytes.byteOffset, wavBytes.byteLength);
-  if (wavBytes.byteLength < 44) throw new Error('WAV buffer too short');
+  if (wavBytes.byteLength < 44) throw new Error("WAV buffer too short");
   const tag = (o: number) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
-  if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw new Error('Invalid RIFF/WAVE header');
+  if (tag(0) !== "RIFF" || tag(8) !== "WAVE") throw new Error("Invalid RIFF/WAVE header");
 
   let format = 1;
   let channels = 1;
@@ -98,23 +102,23 @@ export function decodeWav(wavBytes: Uint8Array): { pcm: Float32Array; sampleRate
   let dataOff = -1;
   let dataSize = 0;
 
-  for (let off = 12; off + 8 <= wavBytes.byteLength; ) {
+  for (let off = 12; off + 8 <= wavBytes.byteLength;) {
     const id = tag(off);
     const size = dv.getUint32(off + 4, true);
     const body = off + 8;
-    if (id === 'fmt ') {
+    if (id === "fmt ") {
       format = dv.getUint16(body, true);
       channels = dv.getUint16(body + 2, true);
       sampleRate = dv.getUint32(body + 4, true);
       bits = dv.getUint16(body + 14, true);
-    } else if (id === 'data') {
+    } else if (id === "data") {
       dataOff = body;
       dataSize = Math.min(size, wavBytes.byteLength - body);
       break;
     }
     off = body + size + (size & 1);
   }
-  if (dataOff < 0) throw new Error('WAV file missing data chunk');
+  if (dataOff < 0) throw new Error("WAV file missing data chunk");
 
   const bps = bits >> 3;
   const frameBytes = bps * channels;
@@ -152,8 +156,8 @@ export async function decodeAudioFile(input: File | Blob | ArrayBuffer): Promise
     return { pcm, durationSec: pcm.length / SAMPLE_RATE, originalSampleRate: decoded.sampleRate };
   }
 
-  if (typeof AudioContext === 'undefined') {
-    throw new Error('Non-WAV audio decoding requires browser AudioContext.decodeAudioData');
+  if (typeof AudioContext === "undefined") {
+    throw new Error("Non-WAV audio decoding requires browser AudioContext.decodeAudioData");
   }
   const ctx = new AudioContext();
   try {
@@ -189,9 +193,9 @@ export class MicrophoneCapture {
   }
 
   async start(options: MicrophoneCaptureOptions): Promise<{ nativeSampleRate: number }> {
-    if (this.running) throw new Error('MicrophoneCapture is already running');
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Microphone capture requires browser navigator.mediaDevices.getUserMedia');
+    if (this.running) throw new Error("MicrophoneCapture is already running");
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Microphone capture requires browser navigator.mediaDevices.getUserMedia");
     }
 
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -199,9 +203,9 @@ export class MicrophoneCapture {
       video: false,
     });
     this.ctx = new AudioContext();
-    if (this.ctx.state === 'suspended') await this.ctx.resume();
+    if (this.ctx.state === "suspended") await this.ctx.resume();
 
-    const url = URL.createObjectURL(new Blob([WORKLET_PROCESSOR_CODE], { type: 'application/javascript' }));
+    const url = URL.createObjectURL(new Blob([WORKLET_PROCESSOR_CODE], { type: "application/javascript" }));
     try {
       await this.ctx.audioWorklet.addModule(url);
     } finally {
@@ -211,7 +215,7 @@ export class MicrophoneCapture {
     this.source = this.ctx.createMediaStreamSource(this.stream);
     this.node = new AudioWorkletNode(this.ctx, WORKLET_PROCESSOR_NAME);
     this.node.port.onmessage = (e: MessageEvent<{ type?: string; pcm?: Float32Array }>) => {
-      if (!this.running || e.data?.type !== 'chunk' || !e.data.pcm) return;
+      if (!this.running || e.data?.type !== "chunk" || !e.data.pcm) return;
       if (options.onLevel) options.onLevel(computeRms(e.data.pcm));
       options.onChunk(e.data.pcm);
     };
@@ -230,14 +234,14 @@ export class MicrophoneCapture {
     if (!this.running) return;
     this.running = false;
     try {
-      this.node?.port.postMessage({ type: 'stop' });
+      this.node?.port.postMessage({ type: "stop" });
       this.node?.disconnect();
       this.source?.disconnect();
     } catch {
       // ignore teardown errors
     }
     this.stream?.getTracks().forEach((t) => t.stop());
-    if (this.ctx && this.ctx.state !== 'closed') await this.ctx.close();
+    if (this.ctx && this.ctx.state !== "closed") await this.ctx.close();
     this.node = null;
     this.source = null;
     this.stream = null;
@@ -291,7 +295,7 @@ export class AudioRecorder {
       pcm,
       sampleRate: SAMPLE_RATE,
       durationSec: pcm.length / SAMPLE_RATE,
-      toWavBlob: () => new Blob([encodeWav(pcm) as unknown as BlobPart], { type: 'audio/wav' }),
+      toWavBlob: () => new Blob([encodeWav(pcm) as unknown as BlobPart], { type: "audio/wav" }),
     };
   }
 }

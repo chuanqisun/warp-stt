@@ -1,0 +1,10 @@
+dist/
+demo/dist/
+dist-wasm/
+build/
+.tools/
+data/
+models/
+assets/
+native/
+package-lock.json

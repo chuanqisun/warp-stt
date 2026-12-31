@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // AudioWorklet processor exported as a plain JS string (zero custom Vite plugins, subpath-safe).
 
-export const WORKLET_PROCESSOR_NAME = 'warp-stt-capture';
+export const WORKLET_PROCESSOR_NAME = "warp-stt-capture";
 
 export const WORKLET_PROCESSOR_CODE = `
 class WarpSttCaptureProcessor extends AudioWorkletProcessor {

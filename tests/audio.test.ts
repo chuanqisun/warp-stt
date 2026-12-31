@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { computeRms, decodeWav, downmixToMono, encodeWav, resampleTo16k, SAMPLE_RATE } from '../src/audio.js';
-import { computeWhistleGain } from '../src/engine.js';
+import { describe, expect, it } from "vitest";
+import { computeRms, decodeWav, downmixToMono, encodeWav, resampleTo16k, SAMPLE_RATE } from "../src/audio.js";
+import { computeWhistleGain } from "../src/engine.js";
 
-describe('warp-stt/audio', () => {
-  it('roundtrips 16-bit PCM WAV accurately', () => {
+describe("warp-stt/audio", () => {
+  it("roundtrips 16-bit PCM WAV accurately", () => {
     const n = 1600;
     const pcm = new Float32Array(n);
     for (let i = 0; i < n; i++) pcm[i] = 0.5 * Math.sin((2 * Math.PI * 440 * i) / SAMPLE_RATE);
@@ -21,7 +21,7 @@ describe('warp-stt/audio', () => {
     expect(maxErr).toBeLessThan(1e-4);
   });
 
-  it('resamples 48 kHz sine wave to 16 kHz preserving frequency and amplitude', () => {
+  it("resamples 48 kHz sine wave to 16 kHz preserving frequency and amplitude", () => {
     const srcRate = 48_000;
     const dur = 0.2;
     const src = new Float32Array(Math.round(srcRate * dur));
@@ -37,7 +37,7 @@ describe('warp-stt/audio', () => {
     expect(maxErr).toBeLessThan(0.02);
   });
 
-  it('downmixes stereo channels to mono and computes RMS & Whistle p99 gain', () => {
+  it("downmixes stereo channels to mono and computes RMS & Whistle p99 gain", () => {
     const mono = downmixToMono([new Float32Array(1600).fill(0.4), new Float32Array(1600).fill(0.0)]);
     expect(computeRms(mono)).toBeCloseTo(0.2, 4);
     expect(computeWhistleGain(mono)).toBeCloseTo(0.5, 4);

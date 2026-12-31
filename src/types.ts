@@ -3,21 +3,20 @@
 
 export const SAMPLE_RATE = 16_000 as const;
 
-export const SUPPORTED_LANGUAGES = ['en', 'de', 'fr', 'es', 'it', 'nl', 'pl'] as const;
+export const SUPPORTED_LANGUAGES = ["en", "de", "fr", "es", "it", "nl", "pl"] as const;
 export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
 
 /** Default CORS-enabled HuggingFace URL for multilingual Whistle weights (`16.92 MB`, 7 languages). */
-export const DEFAULT_MODEL_URL =
-  'https://huggingface.co/Cactus-Compute/whistle/resolve/main/whistle.cact';
+export const DEFAULT_MODEL_URL = "https://huggingface.co/Cactus-Compute/whistle/resolve/main/whistle.cact";
 
 /** High-level transcription modes supported by `warp-stt`. */
-export type TranscriptionMode = 'batch' | 'half-duplex' | 'full-duplex';
+export type TranscriptionMode = "batch" | "half-duplex" | "full-duplex";
 
 /** Streaming session modes (chunked audio input via `createSession()`). */
-export type StreamMode = 'half-duplex' | 'full-duplex';
+export type StreamMode = "half-duplex" | "full-duplex";
 
 /** 3-position latency-vs-accuracy slider for full-duplex streaming (`balanced` default; `quality` = accurate). */
-export type LatencyPreset = 'speed' | 'balanced' | 'quality';
+export type LatencyPreset = "speed" | "balanced" | "quality";
 
 export interface RuntimeCapabilities {
   simd: boolean;
@@ -40,7 +39,7 @@ export interface ModelInfo {
 }
 
 export interface ProgressEvent {
-  phase: 'wasm' | 'model' | 'init';
+  phase: "wasm" | "model" | "init";
   loaded: number;
   total: number;
 }

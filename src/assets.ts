@@ -2,16 +2,15 @@
 // Zero-dependency asset resolution and optional browser Cache Storage helpers for `warp-stt`.
 // Kept separate from `engine.ts` so UI shells can check/download/delete the model without pulling engine code onto the main thread.
 
-import type { ProgressEvent } from './types.js';
+import type { ProgressEvent } from "./types.js";
 
 /** Exact byte length of the bundled multilingual `models/whistle.cact` weights (`16.92 MB`). */
 export const MODEL_BYTE_LENGTH = 16_919_407 as const;
 
 /** Browser Cache Storage bucket used by `hasCachedModel` / `downloadModel` / `deleteCachedModel`. */
-export const MODEL_CACHE_NAME = 'warp-stt-models-v1';
+export const MODEL_CACHE_NAME = "warp-stt-models-v1";
 
-const ESM_SH_ASSET_RE =
-  /^(?:\/v\d+)?\/((?:@[^/]+\/)?[^/]+@[^/]+)\/(?:(?:es\d{4}|esnext|denonext|node)\/)?(?:.*\/)?(dist-wasm|models)\/(.+)$/;
+const ESM_SH_ASSET_RE = /^(?:\/v\d+)?\/((?:@[^/]+\/)?[^/]+@[^/]+)\/(?:(?:es\d{4}|esnext|denonext|node)\/)?(?:.*\/)?(dist-wasm|models)\/(.+)$/;
 
 /**
  * Normalize package asset URLs when served from `esm.sh`.
@@ -20,42 +19,37 @@ const ESM_SH_ASSET_RE =
  * serves the exact same published npm file with CORS, CORP (`cross-origin`), and `Content-Length` headers.
  */
 export function normalizeCdnAssetUrl(url: URL): URL {
-  if (url.hostname !== 'esm.sh') return url;
+  if (url.hostname !== "esm.sh") return url;
   const match = url.pathname.match(ESM_SH_ASSET_RE);
   if (!match) return url;
   const [, pkgWithVersion, dir, file] = match;
-  if (dir === 'models') {
+  if (dir === "models") {
     return new URL(`https://cdn.jsdelivr.net/npm/${pkgWithVersion}/models/${file}`);
   }
   return new URL(`/${pkgWithVersion}/dist-wasm/${file}`, url.origin);
 }
 
 /** Resolve the default bundled WASM binary URL via static `new URL(..., import.meta.url)`. */
-export function resolveDefaultWasmUrl(filename: 'warp_stt_mt.wasm' | 'warp_stt_st.wasm'): URL {
+export function resolveDefaultWasmUrl(filename: "warp_stt_mt.wasm" | "warp_stt_st.wasm"): URL {
   const url =
-    filename === 'warp_stt_mt.wasm'
-      ? new URL('../dist-wasm/warp_stt_mt.wasm', import.meta.url)
-      : new URL('../dist-wasm/warp_stt_st.wasm', import.meta.url);
+    filename === "warp_stt_mt.wasm" ? new URL("../dist-wasm/warp_stt_mt.wasm", import.meta.url) : new URL("../dist-wasm/warp_stt_st.wasm", import.meta.url);
   return normalizeCdnAssetUrl(url);
 }
 
 /** Resolve the default bundled multilingual Whistle model URL via static `new URL(..., import.meta.url)`. */
 export function resolveDefaultModelUrl(): URL {
-  return normalizeCdnAssetUrl(new URL('../models/whistle.cact', import.meta.url));
+  return normalizeCdnAssetUrl(new URL("../models/whistle.cact", import.meta.url));
 }
 
 function toUrlString(url?: string | URL): string {
   const target = url ?? resolveDefaultModelUrl();
   if (target instanceof URL) return target.href;
-  const base =
-    (typeof document !== 'undefined' && document.baseURI) ||
-    (typeof location !== 'undefined' && location.href) ||
-    import.meta.url;
+  const base = (typeof document !== "undefined" && document.baseURI) || (typeof location !== "undefined" && location.href) || import.meta.url;
   return new URL(target, base).href;
 }
 
 async function openModelCache(): Promise<Cache | null> {
-  if (typeof caches === 'undefined') return null;
+  if (typeof caches === "undefined") return null;
   try {
     return await caches.open(MODEL_CACHE_NAME);
   } catch {
@@ -99,20 +93,20 @@ export async function downloadModel(options: DownloadModelOptions = {}): Promise
   if (useCache) {
     const cached = await loadCachedModel(href);
     if (cached) {
-      options.onProgress?.({ phase: 'model', loaded: cached.byteLength, total: cached.byteLength });
+      options.onProgress?.({ phase: "model", loaded: cached.byteLength, total: cached.byteLength });
       return cached;
     }
   }
 
   const res = await fetch(href, { signal: options.signal });
   if (!res.ok) throw new Error(`Failed to download model (${res.status} ${res.statusText}): ${href}`);
-  const headerTotal = Number(res.headers.get('content-length')) || 0;
+  const headerTotal = Number(res.headers.get("content-length")) || 0;
   const total = headerTotal || MODEL_BYTE_LENGTH;
 
   let bytes: Uint8Array;
   if (!res.body || !options.onProgress) {
     bytes = new Uint8Array(await res.arrayBuffer());
-    options.onProgress?.({ phase: 'model', loaded: bytes.byteLength, total: bytes.byteLength });
+    options.onProgress?.({ phase: "model", loaded: bytes.byteLength, total: bytes.byteLength });
   } else {
     const reader = res.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -122,7 +116,7 @@ export async function downloadModel(options: DownloadModelOptions = {}): Promise
       if (done) break;
       chunks.push(value);
       loaded += value.byteLength;
-      options.onProgress({ phase: 'model', loaded, total: Math.max(total, loaded) });
+      options.onProgress({ phase: "model", loaded, total: Math.max(total, loaded) });
     }
     bytes = new Uint8Array(loaded);
     let offset = 0;
@@ -130,7 +124,7 @@ export async function downloadModel(options: DownloadModelOptions = {}): Promise
       bytes.set(chunk, offset);
       offset += chunk.byteLength;
     }
-    options.onProgress({ phase: 'model', loaded: bytes.byteLength, total: bytes.byteLength });
+    options.onProgress({ phase: "model", loaded: bytes.byteLength, total: bytes.byteLength });
   }
 
   if (useCache) {
@@ -141,8 +135,8 @@ export async function downloadModel(options: DownloadModelOptions = {}): Promise
           href,
           new Response(bytes.slice().buffer, {
             headers: {
-              'Content-Type': 'application/octet-stream',
-              'Content-Length': String(bytes.byteLength),
+              "Content-Type": "application/octet-stream",
+              "Content-Length": String(bytes.byteLength),
             },
           }),
         );
@@ -157,7 +151,7 @@ export async function downloadModel(options: DownloadModelOptions = {}): Promise
 
 /** Delete all locally cached `warp-stt` model weights from browser Cache Storage. */
 export async function deleteCachedModel(): Promise<boolean> {
-  if (typeof caches === 'undefined') return false;
+  if (typeof caches === "undefined") return false;
   try {
     return await caches.delete(MODEL_CACHE_NAME);
   } catch {

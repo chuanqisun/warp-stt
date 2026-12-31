@@ -2,7 +2,7 @@
 // Pure-TypeScript `.cact` model archive parser, SentencePiece BPE tokenizer, and WASM U7 weight packer.
 // Zero DOM or Web Audio dependencies.
 
-import { SAMPLE_RATE } from './types.js';
+import { SAMPLE_RATE } from "./types.js";
 
 export const CACT_MAGIC = 0x05e12a84;
 export const TEXT_VOCAB_SIZE = 8192;
@@ -102,12 +102,12 @@ export class Tokenizer {
 
   decodePiece(id: number): string {
     const t = this.types[id];
-    const p = this.pieces[id] ?? '';
+    const p = this.pieces[id] ?? "";
     if (t === 4) {
       const byte = parseInt(p.slice(3, 5), 16);
-      return Number.isNaN(byte) ? '' : this.dec.decode(new Uint8Array([byte]));
+      return Number.isNaN(byte) ? "" : this.dec.decode(new Uint8Array([byte]));
     }
-    return (t === 0 || t === 3) && id < this.textVocabSize ? p.replaceAll('▁', ' ') : '';
+    return (t === 0 || t === 3) && id < this.textVocabSize ? p.replaceAll("▁", " ") : "";
   }
 
   decode(ids: readonly number[]): string {
@@ -119,12 +119,12 @@ export class Tokenizer {
       if (t === 4) {
         bytes.push(parseInt(p.slice(3, 5), 16));
       } else if ((t === 0 || t === 3) && id < this.textVocabSize) {
-        const encoded = this.enc.encode(p.replaceAll('▁', ' '));
+        const encoded = this.enc.encode(p.replaceAll("▁", " "));
         for (let b = 0; b < encoded.length; b++) bytes.push(encoded[b]);
       }
     }
     let s = this.dec.decode(new Uint8Array(bytes));
-    if (this.addDummy && s.startsWith(' ')) s = s.slice(1);
+    if (this.addDummy && s.startsWith(" ")) s = s.slice(1);
     return s.trim();
   }
 
@@ -150,8 +150,8 @@ export class Tokenizer {
     };
 
     for (let i = 0; i < ids.length; i++) {
-      const p = this.pieces[ids[i]] ?? '';
-      if (i > curStart && (p.startsWith('▁') || p.startsWith(' '))) {
+      const p = this.pieces[ids[i]] ?? "";
+      if (i > curStart && (p.startsWith("▁") || p.startsWith(" "))) {
         pushSpan(curStart, i);
         curStart = i;
       }
@@ -165,7 +165,7 @@ export class Tokenizer {
 export function parseCactModel(cactBytes: Uint8Array): ParsedCactModel {
   const dv = new DataView(cactBytes.buffer, cactBytes.byteOffset, cactBytes.byteLength);
   if (cactBytes.byteLength < 256 || dv.getUint32(0, true) !== CACT_MAGIC) {
-    throw new Error('Invalid .cact model archive (bad magic header or truncated buffer)');
+    throw new Error("Invalid .cact model archive (bad magic header or truncated buffer)");
   }
   const numTensors = dv.getUint32(4, true);
   const cbLen = dv.getUint32(8, true);
@@ -229,11 +229,7 @@ export interface MemoryLayout {
  * Unpack all Whistle `.cact` weights, Hadamard-U7 GEMM panels, lookup tables,
  * and aliased inference workspaces into WebAssembly linear memory.
  */
-export function packModelIntoMemory(
-  buf: ArrayBufferLike,
-  parsed: ParsedCactModel,
-  threads: number,
-): MemoryLayout {
+export function packModelIntoMemory(buf: ArrayBufferLike, parsed: ParsedCactModel, threads: number): MemoryLayout {
   const { dv, bytes: cactBytes, recs, cb2, cb4, cb2Step, cb4Step } = parsed;
 
   let ptr = 64;
@@ -330,9 +326,7 @@ export function packModelIntoMemory(
           }
           for (let r = 0; r < 4; r++) {
             const ri = o + r;
-            outN[pn++] = ri >= nOrig
-              ? 0.0
-              : f16ToF32(dv.getUint16(normsOff + ((rStart + ri) * ng + g) * 2, true)) * step;
+            outN[pn++] = ri >= nOrig ? 0.0 : f16ToF32(dv.getUint16(normsOff + ((rStart + ri) * ng + g) * 2, true)) * step;
           }
         }
       }
@@ -340,8 +334,7 @@ export function packModelIntoMemory(
     return { pW, pN };
   };
 
-  const packOne = (rec: CactTensorRecord, rStart?: number, rCount?: number) =>
-    packHadaU7([{ rec, rStart, rCount }]);
+  const packOne = (rec: CactTensorRecord, rStart?: number, rCount?: number) => packHadaU7([{ rec, rStart, rCount }]);
 
   const packHadaMLP = (idx0: number): number => {
     const hp = alloc(58368);
@@ -371,9 +364,15 @@ export function packModelIntoMemory(
   };
 
   const loadMhcStack = (baseIdx: number) => ({
-    aPre: readFp16(recs[baseIdx]), aPost: readFp16(recs[baseIdx + 1]), aRes: readFp16(recs[baseIdx + 2]),
-    bPre: readFp16(recs[baseIdx + 3]), bPost: readFp16(recs[baseIdx + 4]), bRes: readFp16(recs[baseIdx + 5]),
-    phiPre: recs[baseIdx + 6], phiPost: recs[baseIdx + 7], phiRes: recs[baseIdx + 8],
+    aPre: readFp16(recs[baseIdx]),
+    aPost: readFp16(recs[baseIdx + 1]),
+    aRes: readFp16(recs[baseIdx + 2]),
+    bPre: readFp16(recs[baseIdx + 3]),
+    bPost: readFp16(recs[baseIdx + 4]),
+    bRes: readFp16(recs[baseIdx + 5]),
+    phiPre: recs[baseIdx + 6],
+    phiPost: recs[baseIdx + 7],
+    phiRes: recs[baseIdx + 8],
   });
 
   const packMhcLayer = (st: ReturnType<typeof loadMhcStack>, l: number): number => {
@@ -389,10 +388,21 @@ export function packModelIntoMemory(
       { rec: st.phiPost, rStart: l * 4, rCount: 4 },
       { rec: st.phiRes, rStart: l * 16, rCount: 16 },
     ]);
-    return allocDesc(32, [
-      [12, writeF32(bp)], [16, writeF32(bpo)], [20, writeF32(st.bRes.subarray(l * 16, (l + 1) * 16))],
-      [24, pAll.pW], [28, pAll.pN],
-    ], [[0, st.aPre[l]], [4, st.aPost[l]], [8, st.aRes[l]]]);
+    return allocDesc(
+      32,
+      [
+        [12, writeF32(bp)],
+        [16, writeF32(bpo)],
+        [20, writeF32(st.bRes.subarray(l * 16, (l + 1) * 16))],
+        [24, pAll.pW],
+        [28, pAll.pN],
+      ],
+      [
+        [0, st.aPre[l]],
+        [4, st.aPost[l]],
+        [8, st.aRes[l]],
+      ],
+    );
   };
 
   // 1. Control block (128 bytes: cache line 0 = epoch/args, cache line 1 = done_cnt)
@@ -456,8 +466,13 @@ export function packModelIntoMemory(
         if (k + 1 > e) e = k + 1;
       }
     }
-    if (s > e) { s = 0; e = 0; }
-    kStart[m] = s; kEnd[m] = e; wOff[m] = 960 + sparseW.length * 4;
+    if (s > e) {
+      s = 0;
+      e = 0;
+    }
+    kStart[m] = s;
+    kEnd[m] = e;
+    wOff[m] = 960 + sparseW.length * 4;
     for (let k = s; k < e; k++) sparseW.push(melRaw[k * 80 + m]);
   }
   const pFbSparse = alloc(960 + sparseW.length * 4);
@@ -471,14 +486,26 @@ export function packModelIntoMemory(
   const pw2S = packOne(recs[677]);
   const outS = packOne(recs[678]);
   const pStemDesc = allocDesc(64, [
-    [0, writeFp16(673)], [4, writeFp16(674)], [8, pw1S.pW], [12, pw1S.pN],
-    [16, writeFp16(676)], [20, pw2S.pW], [24, pw2S.pN], [28, outS.pW], [32, outS.pN],
+    [0, writeFp16(673)],
+    [4, writeFp16(674)],
+    [8, pw1S.pW],
+    [12, pw1S.pN],
+    [16, writeFp16(676)],
+    [20, pw2S.pW],
+    [24, pw2S.pN],
+    [28, outS.pW],
+    [32, outS.pN],
   ]);
 
   // 4. Conformer Encoder (8 layers + cross-KV projections)
   const encMhc = loadMhcStack(663);
   const encI32s: Array<[number, number]> = [
-    [32, writeFp16(672, true)], [36, p1], [40, p2], [44, pRopeCos], [48, pRopeSin], [52, pSinPe],
+    [32, writeFp16(672, true)],
+    [36, p1],
+    [40, p2],
+    [44, pRopeCos],
+    [48, pRopeSin],
+    [52, pSinPe],
   ];
   for (let l = 0; l < 8; l++) {
     const b = 319 + l * 43;
@@ -486,20 +513,45 @@ export function packModelIntoMemory(
     const oP = packOne(recs[b + 10]);
     const pw1 = packOne(recs[b + 14]);
     const pw2 = packOne(recs[b + 15]);
-    const ld = allocDesc(128, [
-      [0, writeFp16(b, true)], [4, packHadaMLP(b + 17)], [8, writeFp16(b + 1, true)],
-      [12, qkvgP.pW], [16, qkvgP.pN], [44, oP.pW], [48, oP.pN],
-      [52, writeFp16(b + 11, true)], [56, writeFp16(b + 12, true)], [60, writeFp16(b + 2, true)],
-      [68, writeFp16(b + 3, true)], [72, pw1.pW], [76, pw1.pN], [80, writeFp16(b + 16)],
-      [84, writeFp16(b + 4, true)], [88, pw2.pW], [92, pw2.pN],
-      [96, writeFp16(b + 5, true)], [100, packHadaMLP(b + 30)], [104, packMhcLayer(encMhc, l)],
-    ], [[64, sigmoid(readFp16(recs[b + 13])[0])]]);
+    const ld = allocDesc(
+      128,
+      [
+        [0, writeFp16(b, true)],
+        [4, packHadaMLP(b + 17)],
+        [8, writeFp16(b + 1, true)],
+        [12, qkvgP.pW],
+        [16, qkvgP.pN],
+        [44, oP.pW],
+        [48, oP.pN],
+        [52, writeFp16(b + 11, true)],
+        [56, writeFp16(b + 12, true)],
+        [60, writeFp16(b + 2, true)],
+        [68, writeFp16(b + 3, true)],
+        [72, pw1.pW],
+        [76, pw1.pN],
+        [80, writeFp16(b + 16)],
+        [84, writeFp16(b + 4, true)],
+        [88, pw2.pW],
+        [92, pw2.pN],
+        [96, writeFp16(b + 5, true)],
+        [100, packHadaMLP(b + 30)],
+        [104, packMhcLayer(encMhc, l)],
+      ],
+      [[64, sigmoid(readFp16(recs[b + 13])[0])]],
+    );
     encI32s.push([l * 4, ld]);
   }
   for (let l = 0; l < DEC_LAYERS; l++) {
     const cb0 = 238 + l * 10;
     const ckvP = packHadaU7([{ rec: recs[cb0 + 2] }, { rec: recs[cb0 + 3] }]);
-    encI32s.push([60 + l * 4, allocDesc(32, [[0, ckvP.pW], [4, ckvP.pN], [16, writeFp16(cb0 + 7, true)]])]);
+    encI32s.push([
+      60 + l * 4,
+      allocDesc(32, [
+        [0, ckvP.pW],
+        [4, ckvP.pN],
+        [16, writeFp16(cb0 + 7, true)],
+      ]),
+    ]);
   }
   const pEncDesc = allocDesc(128, encI32s, [[56, sigmoid(readFp16(recs[318])[0])]]);
 
@@ -515,8 +567,12 @@ export function packModelIntoMemory(
     new Uint8Array(buf, pNorms, normsBytes).set(cactBytes.subarray(tabRec.toff + packedBytes, tabRec.toff + packedBytes + normsBytes));
     const kvP = packHadaU7([{ rec: recs[baseIdx + 1] }, { rec: recs[baseIdx + 2] }]);
     return allocDesc(32, [
-      [0, pPacked], [4, pNorms], [8, kvP.pW], [12, kvP.pN],
-      [24, writeFp16(baseIdx + 3)], [28, alloc(MAX_BEAMS * MAX_SEQ * 512 * 4)],
+      [0, pPacked],
+      [4, pNorms],
+      [8, kvP.pW],
+      [12, kvP.pN],
+      [24, writeFp16(baseIdx + 3)],
+      [28, alloc(MAX_BEAMS * MAX_SEQ * 512 * 4)],
     ]);
   };
 
@@ -528,21 +584,41 @@ export function packModelIntoMemory(
     const oP = packOne(recs[b + 10]);
     const cqgP = packHadaU7([{ rec: recs[cb0 + 1] }, { rec: recs[cb0 + 4] }]);
     const coP = packOne(recs[cb0 + 5]);
-    const ld = allocDesc(160, [
-      [0, writeFp16(b, true)], [4, qkvgP.pW], [8, qkvgP.pN],
-      [28, writeFp16(b + 4)], [32, writeFp16(b + 5)], [36, writeFp16(b + 6)],
-      [40, writeFp16(b + 7, true)], [44, writeFp16(b + 8, true)],
-      [56, oP.pW], [60, oP.pN], [64, writeFp16(b + 11, true)],
-      [72, writeFp16(cb0, true)], [76, cqgP.pW], [80, cqgP.pN], [84, writeFp16(cb0 + 6, true)],
-      [96, coP.pW], [100, coP.pN], [104, writeFp16(cb0 + 8, true)],
-      [112, writeFp16(b + 13, true)], [116, packHadaMLP(b + 14)], [120, packMhcLayer(decMhc, l)],
-      [124, alloc(MAX_BEAMS * MAX_SEQ * 384 * 4)], [128, alloc(MAX_BEAMS * MAX_SEQ * 96 * 4)],
-      [132, alloc(MAX_BEAMS * MAX_SEQ * 128 * 4)], [136, alloc(MAX_BEAMS * MAX_SEQ * 96 * 4)],
-      [140, alloc(MAX_BEAMS * MAX_SEQ * 128 * 4)],
-    ], [
-      [68, sigmoid(readFp16(recs[b + 12])[0])],
-      [108, sigmoid(readFp16(recs[cb0 + 9])[0])],
-    ]);
+    const ld = allocDesc(
+      160,
+      [
+        [0, writeFp16(b, true)],
+        [4, qkvgP.pW],
+        [8, qkvgP.pN],
+        [28, writeFp16(b + 4)],
+        [32, writeFp16(b + 5)],
+        [36, writeFp16(b + 6)],
+        [40, writeFp16(b + 7, true)],
+        [44, writeFp16(b + 8, true)],
+        [56, oP.pW],
+        [60, oP.pN],
+        [64, writeFp16(b + 11, true)],
+        [72, writeFp16(cb0, true)],
+        [76, cqgP.pW],
+        [80, cqgP.pN],
+        [84, writeFp16(cb0 + 6, true)],
+        [96, coP.pW],
+        [100, coP.pN],
+        [104, writeFp16(cb0 + 8, true)],
+        [112, writeFp16(b + 13, true)],
+        [116, packHadaMLP(b + 14)],
+        [120, packMhcLayer(decMhc, l)],
+        [124, alloc(MAX_BEAMS * MAX_SEQ * 384 * 4)],
+        [128, alloc(MAX_BEAMS * MAX_SEQ * 96 * 4)],
+        [132, alloc(MAX_BEAMS * MAX_SEQ * 128 * 4)],
+        [136, alloc(MAX_BEAMS * MAX_SEQ * 96 * 4)],
+        [140, alloc(MAX_BEAMS * MAX_SEQ * 128 * 4)],
+      ],
+      [
+        [68, sigmoid(readFp16(recs[b + 12])[0])],
+        [108, sigmoid(readFp16(recs[cb0 + 9])[0])],
+      ],
+    );
     decI32s.push([l * 4, ld]);
   }
 
@@ -554,9 +630,20 @@ export function packModelIntoMemory(
   const lmP = packOne(embRec, 0, TEXT_VOCAB_SIZE);
 
   decI32s.push(
-    [32, writeFp16(236, true)], [36, p1], [40, p2], [44, pRopeCos], [48, pRopeSin],
-    [52, pEmbP], [56, pEmbN], [60, lmP.pW], [64, lmP.pN], [68, TEXT_VOCAB_SIZE],
-    [72, pCb2], [76, pCb4], [80, packEngram(228)], [84, packEngram(232)],
+    [32, writeFp16(236, true)],
+    [36, p1],
+    [40, p2],
+    [44, pRopeCos],
+    [48, pRopeSin],
+    [52, pEmbP],
+    [56, pEmbN],
+    [60, lmP.pW],
+    [64, lmP.pN],
+    [68, TEXT_VOCAB_SIZE],
+    [72, pCb2],
+    [76, pCb4],
+    [80, packEngram(228)],
+    [84, packEngram(232)],
   );
   const pDecDesc = allocDesc(128, decI32s);
 
@@ -577,9 +664,18 @@ export function packModelIntoMemory(
   const pCkAll = alloc(DEC_LAYERS * MAX_T_ENC * 384 * 4);
   const pCvAll = alloc(DEC_LAYERS * MAX_T_ENC * 512 * 4);
   const wsSizes = [
-    MAX_T_ENC * 4 * 512 * 4, MAX_T_ENC * 512 * 4, MAX_T_ENC * 512 * 4, MAX_T_ENC * 512 * 4,
-    MAX_T_ENC * 384 * 4, MAX_T_ENC * 96 * 4, MAX_T_ENC * 128 * 4, MAX_T_ENC * 1024 * 4,
-    MAX_T_ENC * 2048 * 4, MAX_T_ENC * 24 * 4, MAX_T_ENC * 4 * 4, MAX_T_ENC * 16 * 4,
+    MAX_T_ENC * 4 * 512 * 4,
+    MAX_T_ENC * 512 * 4,
+    MAX_T_ENC * 512 * 4,
+    MAX_T_ENC * 512 * 4,
+    MAX_T_ENC * 384 * 4,
+    MAX_T_ENC * 96 * 4,
+    MAX_T_ENC * 128 * 4,
+    MAX_T_ENC * 1024 * 4,
+    MAX_T_ENC * 2048 * 4,
+    MAX_T_ENC * 24 * 4,
+    MAX_T_ENC * 4 * 4,
+    MAX_T_ENC * 16 * 4,
   ];
   for (let i = 0; i < wsSizes.length; i++) wsI32[i] = alloc(wsSizes[i]);
   ptr = Math.max(stemEnd, ptr);
@@ -602,10 +698,31 @@ export function packModelIntoMemory(
   }
 
   return {
-    pCtrl, pFftTab, pFbSparse, pStemDesc, pEncDesc, pDecDesc,
-    pPcm, pMel, pStemOut, pEncOut, pWs, pStemA, pStemB, pCkAll, pCvAll,
-    pScratch: wsI32[12], pXq: wsI32[13], pSx: wsI32[14], pSumx: wsI32[15],
-    pTokens, pBeamSlots, pTopIds, pTopLps, pLogits, pXattn,
+    pCtrl,
+    pFftTab,
+    pFbSparse,
+    pStemDesc,
+    pEncDesc,
+    pDecDesc,
+    pPcm,
+    pMel,
+    pStemOut,
+    pEncOut,
+    pWs,
+    pStemA,
+    pStemB,
+    pCkAll,
+    pCvAll,
+    pScratch: wsI32[12],
+    pXq: wsI32[13],
+    pSx: wsI32[14],
+    pSumx: wsI32[15],
+    pTokens,
+    pBeamSlots,
+    pTopIds,
+    pTopLps,
+    pLogits,
+    pXattn,
     totalMemBytes: ptr,
   };
 }

@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { decodeWav, SAMPLE_RATE } from '../src/audio.js';
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { decodeWav, SAMPLE_RATE } from "../src/audio.js";
 
 export interface TestClip {
   id: string;
@@ -11,18 +11,39 @@ export interface TestClip {
 }
 
 const CONTRACTIONS: ReadonlyArray<[RegExp, string]> = [
-  [/\bwon't\b/g, 'will not'], [/\bcan't\b/g, 'cannot'], [/\bshan't\b/g, 'shall not'],
-  [/n't\b/g, ' not'], [/'re\b/g, ' are'], [/'ve\b/g, ' have'], [/'ll\b/g, ' will'],
-  [/'m\b/g, ' am'], [/\bhe's\b/g, 'he is'], [/\bshe's\b/g, 'she is'], [/\bit's\b/g, 'it is'],
-  [/\bthat's\b/g, 'that is'], [/\bthere's\b/g, 'there is'], [/\bwhat's\b/g, 'what is'],
-  [/\bmr\./g, 'mister'], [/\bmrs\./g, 'missus'], [/\bdr\./g, 'doctor'], [/\bst\./g, 'saint'],
+  [/\bwon't\b/g, "will not"],
+  [/\bcan't\b/g, "cannot"],
+  [/\bshan't\b/g, "shall not"],
+  [/n't\b/g, " not"],
+  [/'re\b/g, " are"],
+  [/'ve\b/g, " have"],
+  [/'ll\b/g, " will"],
+  [/'m\b/g, " am"],
+  [/\bhe's\b/g, "he is"],
+  [/\bshe's\b/g, "she is"],
+  [/\bit's\b/g, "it is"],
+  [/\bthat's\b/g, "that is"],
+  [/\bthere's\b/g, "there is"],
+  [/\bwhat's\b/g, "what is"],
+  [/\bmr\./g, "mister"],
+  [/\bmrs\./g, "missus"],
+  [/\bdr\./g, "doctor"],
+  [/\bst\./g, "saint"],
 ];
 
 export function wordEdits(ref: string, hyp: string): { edits: number; words: number } {
   const norm = (s: string) => {
-    let t = s.toLowerCase().replace(/[\u2018\u2019`]/g, "'").replace(/-/g, ' ');
+    let t = s
+      .toLowerCase()
+      .replace(/[\u2018\u2019`]/g, "'")
+      .replace(/-/g, " ");
     for (const [re, rep] of CONTRACTIONS) t = t.replace(re, rep);
-    return t.replace(/[^a-z0-9'\s]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    return t
+      .replace(/[^a-z0-9'\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .split(" ")
+      .filter(Boolean);
   };
   const r = norm(ref);
   const h = norm(hyp);
@@ -39,9 +60,13 @@ export function wordEdits(ref: string, hyp: string): { edits: number; words: num
 }
 
 export function loadLibriSpeechClips(rootDir: string): TestClip[] {
-  const dir = resolve(rootDir, 'data/librispeech');
-  const items = JSON.parse(readFileSync(resolve(dir, 'manifest.json'), 'utf8')) as Array<{
-    id: string; split: string; text: string; file?: string; dur?: number;
+  const dir = resolve(rootDir, "data/librispeech");
+  const items = JSON.parse(readFileSync(resolve(dir, "manifest.json"), "utf8")) as Array<{
+    id: string;
+    split: string;
+    text: string;
+    file?: string;
+    dur?: number;
   }>;
   return items.map((c) => {
     const { pcm } = decodeWav(new Uint8Array(readFileSync(resolve(dir, c.file ?? `${c.id}.wav`))));
@@ -56,5 +81,5 @@ export function concatClips(clips: readonly TestClip[], gapSec = 0.35): { pcm: F
     pcm.set(clips[i].pcm, off);
     off += clips[i].pcm.length + gap;
   }
-  return { pcm, ref: clips.map((c) => c.text).join(' ') };
+  return { pcm, ref: clips.map((c) => c.text).join(" ") };
 }

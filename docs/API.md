@@ -4,15 +4,15 @@ Warp STT splits speech recognition, browser audio capture, and worker orchestrat
 
 ## Entry Points
 
-| Import Path | Role | Dependencies | Runtime |
-| :--- | :--- | :--- | :--- |
-| `warp-stt` | Root barrel re-exporting `engine`, `audio`, and `worker` | Engine, Audio, Worker | Browser, Node, `esm.sh` |
-| `warp-stt/engine` | Raw WebAssembly Relaxed-SIMD ASR and streaming sessions | Zero DOM, zero Web Audio | Browser, Worker, Node |
-| `warp-stt/audio` | `MicrophoneCapture`, `AudioRecorder`, `decodeAudioFile`, WAV/PCM helpers | Zero WASM, zero ASR | Browser (PCM/WAV in Node) |
-| `warp-stt/worker` | Dedicated Web Worker client (`WorkerClient`) | Web Worker and Engine | Browser |
-| `warp-stt/worker-host` | Worker host module for Vite `import SttWorker from 'warp-stt/worker-host?worker'` | Engine | Web Worker |
-| `warp-stt/model` | Bundled multilingual Whistle weights (`16.92 MB`, 7 languages) | Static binary asset | Bundlers, CDN |
-| `warp-stt/wasm/warp_stt_{mt,st}.wasm` | Compiled raw WebAssembly Relaxed-SIMD binaries (`~32 KB` each) | Static binary asset | Bundlers, CDN |
+| Import Path                           | Role                                                                              | Dependencies             | Runtime                   |
+| :------------------------------------ | :-------------------------------------------------------------------------------- | :----------------------- | :------------------------ |
+| `warp-stt`                            | Root barrel re-exporting `engine`, `audio`, and `worker`                          | Engine, Audio, Worker    | Browser, Node, `esm.sh`   |
+| `warp-stt/engine`                     | Raw WebAssembly Relaxed-SIMD ASR and streaming sessions                           | Zero DOM, zero Web Audio | Browser, Worker, Node     |
+| `warp-stt/audio`                      | `MicrophoneCapture`, `AudioRecorder`, `decodeAudioFile`, WAV/PCM helpers          | Zero WASM, zero ASR      | Browser (PCM/WAV in Node) |
+| `warp-stt/worker`                     | Dedicated Web Worker client (`WorkerClient`)                                      | Web Worker and Engine    | Browser                   |
+| `warp-stt/worker-host`                | Worker host module for Vite `import SttWorker from 'warp-stt/worker-host?worker'` | Engine                   | Web Worker                |
+| `warp-stt/model`                      | Bundled multilingual Whistle weights (`16.92 MB`, 7 languages)                    | Static binary asset      | Bundlers, CDN             |
+| `warp-stt/wasm/warp_stt_{mt,st}.wasm` | Compiled raw WebAssembly Relaxed-SIMD binaries (`~32 KB` each)                    | Static binary asset      | Bundlers, CDN             |
 
 Import `warp-stt/engine` on its own whenever your application already captures 16 kHz mono `Float32Array` PCM through Web Audio, WebRTC, LiveKit, or a Node.js stream. Add `warp-stt/audio` when you want turnkey `AudioWorklet` microphone capture, whole-clip recording, or browser audio file decoding.
 
@@ -21,7 +21,7 @@ Import `warp-stt/engine` on its own whenever your application already captures 1
 Initializing Warp STT requires no downloaded weights, no static-folder copies, and no URL arguments:
 
 ```ts
-import { SpeechEngine } from 'warp-stt/engine';
+import { SpeechEngine } from "warp-stt/engine";
 
 const engine = await SpeechEngine.create(); // loads bundled model and optimal WASM (4T MT or 1T ST)
 ```
@@ -38,13 +38,7 @@ Behind that single call, `src/engine.ts` references `models/whistle.cact` and `d
 Because `models/whistle.cact` is `16.9 MB`, browser applications can ask users before downloading, display live progress, cache the weights offline in Browser Cache Storage (`warp-stt-models-v1`), and delete them on demand using the built-in helpers from `warp-stt/engine`:
 
 ```ts
-import {
-  SpeechEngine,
-  MODEL_BYTE_LENGTH,
-  hasCachedModel,
-  downloadModel,
-  deleteCachedModel,
-} from 'warp-stt/engine';
+import { SpeechEngine, MODEL_BYTE_LENGTH, hasCachedModel, downloadModel, deleteCachedModel } from "warp-stt/engine";
 
 if (!(await hasCachedModel())) {
   // Prompt user before fetching (MODEL_BYTE_LENGTH === 16_919_407 bytes)
@@ -64,25 +58,25 @@ await deleteCachedModel();
 
 Both `SpeechEngine` (in-process) and `WorkerClient` (dedicated Web Worker) implement the same `SpeechRecognizer` contract. Choosing between the three modes depends strictly on when audio arrives and when text should appear:
 
-| Mode | Input to Output | Best Fit |
-| :--- | :--- | :--- |
-| **Batch** (`transcribe`) | Full audio to full text | Recorded files, voice notes, push-to-talk clips, and offline Node.js jobs. |
+| Mode                                    | Input to Output                               | Best Fit                                                                                                                                                                              |
+| :-------------------------------------- | :-------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Batch** (`transcribe`)                | Full audio to full text                       | Recorded files, voice notes, push-to-talk clips, and offline Node.js jobs.                                                                                                            |
 | **Half-Duplex** (`mode: 'half-duplex'`) | Stream audio in, hold text, then `finalize()` | Dictation and chunked uploads that require **0.00% quality loss** against Batch while front-loading work as the speaker talks (`7×` to `10×` faster `finalize()` on long utterances). |
-| **Full-Duplex** (`mode: 'full-duplex'`) | Stream audio in, stream text out live | Live captions, voice agents, and real-time dictation with a tunable latency-accuracy preference (`speed`, `balanced`, `quality`). |
+| **Full-Duplex** (`mode: 'full-duplex'`) | Stream audio in, stream text out live         | Live captions, voice agents, and real-time dictation with a tunable latency-accuracy preference (`speed`, `balanced`, `quality`).                                                     |
 
 ### 1. Batch Mode (`transcribe`)
 
 Batch mode accepts a complete 16 kHz mono `Float32Array` buffer of any length and returns the full transcript, optional word timestamps, and timing metrics (`ttftMs`, `tokensPerSec`, `xRealtime`). Clips up to 30 s execute in one batched 5-beam pass; longer recordings automatically segment through `StreamAtt` without truncation.
 
 ```ts
-import { SpeechEngine } from 'warp-stt/engine';
+import { SpeechEngine } from "warp-stt/engine";
 
 const engine = await SpeechEngine.create();
 
 const res = engine.transcribe(pcm16k, {
-  language: 'en',    // 'en' | 'de' | 'fr' | 'es' | 'it' | 'nl' | 'pl'
-  beamSize: 5,       // 1..5 (default 5)
-  timestamps: true,  // calibrated Layer-4 Head-4 cross-attention word timings
+  language: "en", // 'en' | 'de' | 'fr' | 'es' | 'it' | 'nl' | 'pl'
+  beamSize: 5, // 1..5 (default 5)
+  timestamps: true, // calibrated Layer-4 Head-4 cross-attention word timings
   onToken: (ev) => {
     // Emitted per decoded token during single-window inference (<= 30 s)
     console.log(ev.text, `${ev.elapsedMs.toFixed(1)}ms`);
@@ -103,8 +97,8 @@ When audio arrives incrementally but the UI should display text only after the s
 
 ```ts
 const session = engine.createSession({
-  mode: 'half-duplex',
-  language: 'en',
+  mode: "half-duplex",
+  language: "en",
   onUpdate: (u) => {
     // Invoked once on finalize() with u.isFinal === true and u.pending === ''
     console.log(u.committed, u.stats.finalizeMs, u.stats.frontloadedPasses);
@@ -126,21 +120,21 @@ When users expect words on screen as they speak, open a Full-Duplex session. Eac
 
 Tune the latency-accuracy tradeoff with one of three calibrated presets, which you can also update mid-stream through `session.updateOptions()`:
 
-| Preset | Acoustic Lag | Stability Span | Tail Guard | Profile |
-| :--- | :---: | :---: | :---: | :--- |
-| `'speed'` | `480 ms` | `250 ms` | `0` words | Lowest emission latency (`~590 ms` average word lag) |
-| `'balanced'` _(default)_ | `640 ms` | `750 ms` | `1` word | Default balance (`~948 ms` average lag, `0.80%` WER on 95 s stream) |
-| `'quality'` | `960 ms` | `1,000 ms` | `2` words | Maximum stability and accuracy (`~1,214 ms` average lag) |
+| Preset                   | Acoustic Lag | Stability Span | Tail Guard | Profile                                                             |
+| :----------------------- | :----------: | :------------: | :--------: | :------------------------------------------------------------------ |
+| `'speed'`                |   `480 ms`   |    `250 ms`    | `0` words  | Lowest emission latency (`~590 ms` average word lag)                |
+| `'balanced'` _(default)_ |   `640 ms`   |    `750 ms`    |  `1` word  | Default balance (`~948 ms` average lag, `0.80%` WER on 95 s stream) |
+| `'quality'`              |   `960 ms`   |   `1,000 ms`   | `2` words  | Maximum stability and accuracy (`~1,214 ms` average lag)            |
 
 ```ts
 const session = engine.createSession({
-  mode: 'full-duplex',
-  preset: 'balanced', // 'speed' | 'balanced' | 'quality'
-  language: 'en',
+  mode: "full-duplex",
+  preset: "balanced", // 'speed' | 'balanced' | 'quality'
+  language: "en",
   onUpdate: (u) => {
     // Display finalized and tentative text cleanly in a single paragraph
     committedEl.textContent = u.committed;
-    pendingEl.textContent = u.pending ? (u.committed ? ` ${u.pending}` : u.pending) : '';
+    pendingEl.textContent = u.pending ? (u.committed ? ` ${u.pending}` : u.pending) : "";
   },
 });
 
@@ -149,7 +143,7 @@ for (const chunk16k of liveMicChunks) {
 }
 
 // Adjust preset or language without resetting the active stream
-await session.updateOptions({ preset: 'quality' });
+await session.updateOptions({ preset: "quality" });
 
 const final = await session.finalize();
 console.log(`Avg word latency: ${final.stats.avgWordLatencyMs} ms`);
@@ -160,8 +154,8 @@ console.log(`Avg word latency: ${final.stats.avgWordLatencyMs} ms`);
 Running WebAssembly inside a dedicated Web Worker keeps UI rendering and microphone capture completely responsive. `WorkerClient` exposes the exact same `SpeechRecognizer` methods (`transcribe`, `createSession`, `dispose`) as `SpeechEngine`, so migrating an app takes only a two-line swap:
 
 ```ts
-import { WorkerClient } from 'warp-stt/worker';
-import SttWorker from 'warp-stt/worker-host?worker';
+import { WorkerClient } from "warp-stt/worker";
+import SttWorker from "warp-stt/worker-host?worker";
 
 const stt = await WorkerClient.create({
   createWorker: () => new SttWorker(),
@@ -171,8 +165,8 @@ const stt = await WorkerClient.create({
 });
 
 // Identical API across Batch, Half-Duplex, and Full-Duplex
-const res = await stt.transcribe(pcm16k, { language: 'en', timestamps: true });
-const session = stt.createSession({ mode: 'full-duplex', preset: 'balanced', onUpdate });
+const res = await stt.transcribe(pcm16k, { language: "en", timestamps: true });
+const session = stt.createSession({ mode: "full-duplex", preset: "balanced", onUpdate });
 ```
 
 > **Multi-threaded acceleration:** Serving your site with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` unlocks the 4-thread `SharedArrayBuffer` pool (`~180× RT`). Without those headers, Warp STT automatically loads single-threaded `warp_stt_st.wasm` (`~86× RT`) with bit-exact accuracy.
@@ -183,16 +177,16 @@ const session = stt.createSession({ mode: 'full-duplex', preset: 'balanced', onU
 
 Probes runtime SIMD and threading capabilities (`detectCapabilities()`), fetches the optimal bundled WASM binary (`warp_stt_mt.wasm` when cross-origin isolated with `threads > 1`, otherwise `warp_stt_st.wasm`) and bundled `models/whistle.cact`, and unpacks the model into linear memory.
 
-| Option | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `threads` | `number` | `auto` (`min(4, cores)` if COI, else `1`) | WASM thread count (`1` for single-threaded, `2..8` for shared-memory pool). |
-| `modelUrl` | `string \| URL` | bundled `models/whistle.cact` | Override URL for `.cact` model weights. |
-| `modelBytes` | `Uint8Array` | - | Pre-loaded `.cact` bytes (bypasses network or disk fetch). |
-| `wasmBaseUrl` | `string \| URL` | bundled `dist-wasm/` | Override base URL for `warp_stt_{mt,st}.wasm`. |
-| `wasmMtUrl` / `wasmStUrl` | `string` | - | Explicit URLs for the multi-threaded and single-threaded WASM binaries. |
-| `wasmBytes` | `Uint8Array` | - | Pre-loaded `.wasm` bytes. |
-| `loadWasm` | `(filename: string) => Promise<ArrayBuffer \| Uint8Array>` | - | Custom WASM binary loader hook. |
-| `onProgress` | `(ev: ProgressEvent) => void` | - | Progress callback across `'wasm'`, `'model'`, and `'init'` phases. |
+| Option                    | Type                                                       | Default                                   | Description                                                                 |
+| :------------------------ | :--------------------------------------------------------- | :---------------------------------------- | :-------------------------------------------------------------------------- |
+| `threads`                 | `number`                                                   | `auto` (`min(4, cores)` if COI, else `1`) | WASM thread count (`1` for single-threaded, `2..8` for shared-memory pool). |
+| `modelUrl`                | `string \| URL`                                            | bundled `models/whistle.cact`             | Override URL for `.cact` model weights.                                     |
+| `modelBytes`              | `Uint8Array`                                               | -                                         | Pre-loaded `.cact` bytes (bypasses network or disk fetch).                  |
+| `wasmBaseUrl`             | `string \| URL`                                            | bundled `dist-wasm/`                      | Override base URL for `warp_stt_{mt,st}.wasm`.                              |
+| `wasmMtUrl` / `wasmStUrl` | `string`                                                   | -                                         | Explicit URLs for the multi-threaded and single-threaded WASM binaries.     |
+| `wasmBytes`               | `Uint8Array`                                               | -                                         | Pre-loaded `.wasm` bytes.                                                   |
+| `loadWasm`                | `(filename: string) => Promise<ArrayBuffer \| Uint8Array>` | -                                         | Custom WASM binary loader hook.                                             |
+| `onProgress`              | `(ev: ProgressEvent) => void`                              | -                                         | Progress callback across `'wasm'`, `'model'`, and `'init'` phases.          |
 
 #### Properties on `SpeechEngine` and `WorkerClient`
 
@@ -209,15 +203,15 @@ Probes runtime SIMD and threading capabilities (`detectCapabilities()`), fetches
 interface TranscribeResult {
   text: string;
   tokenIds: number[];
-  tokenFrames?: number[];   // encoder frame index (80 ms/frame) per token when timestamps=true
-  words?: WordTiming[];     // word-level startSec / endSec boundaries when timestamps=true
-  ttftMs: number;           // time to first decoded token (ms)
-  decodeMs: number;         // total decoder wall time (ms)
-  totalMs: number;          // end-to-end encode + decode time (ms)
-  audioSec: number;         // input audio duration in seconds
-  xRealtime: number;        // audioSec / (totalMs / 1000)
-  tokensPerSec: number;     // decoded tokens per second
-  encode: EncodeStats;      // { melFrames, encoderFrames, melMs, stemMs, encoderMs, totalMs }
+  tokenFrames?: number[]; // encoder frame index (80 ms/frame) per token when timestamps=true
+  words?: WordTiming[]; // word-level startSec / endSec boundaries when timestamps=true
+  ttftMs: number; // time to first decoded token (ms)
+  decodeMs: number; // total decoder wall time (ms)
+  totalMs: number; // end-to-end encode + decode time (ms)
+  audioSec: number; // input audio duration in seconds
+  xRealtime: number; // audioSec / (totalMs / 1000)
+  tokensPerSec: number; // decoded tokens per second
+  encode: EncodeStats; // { melFrames, encoderFrames, melMs, stemMs, encoderMs, totalMs }
   beamSize: number;
 }
 ```
@@ -226,17 +220,17 @@ interface TranscribeResult {
 
 ```ts
 interface TranscriptUpdate {
-  mode: 'half-duplex' | 'full-duplex';
-  committed: string;        // strictly append-only finalized transcript
-  committedDelta: string;   // newly finalized text added on this update
-  pending: string;          // tentative live tail (always '' in half-duplex and on isFinal)
-  text: string;             // combined committed + pending text
-  words: WordTiming[];      // committed words with absolute stream timestamps
-  isFinal: boolean;         // true on finalize()
-  stats: SessionStats;      // { passes, frontloadedPasses, frontloadedMs, finalizeMs,
-                            //   lastPassMs, lastTtftMs, avgWordLatencyMs, tokensPerSec,
-                            //   totalTokens, meanPassMs, maxPassMs, activeWindowSec,
-                            //   totalAudioSec, trimCount, cpuPercent, realtimeMisses }
+  mode: "half-duplex" | "full-duplex";
+  committed: string; // strictly append-only finalized transcript
+  committedDelta: string; // newly finalized text added on this update
+  pending: string; // tentative live tail (always '' in half-duplex and on isFinal)
+  text: string; // combined committed + pending text
+  words: WordTiming[]; // committed words with absolute stream timestamps
+  isFinal: boolean; // true on finalize()
+  stats: SessionStats; // { passes, frontloadedPasses, frontloadedMs, finalizeMs,
+  //   lastPassMs, lastTtftMs, avgWordLatencyMs, tokensPerSec,
+  //   totalTokens, meanPassMs, maxPassMs, activeWindowSec,
+  //   totalAudioSec, trimCount, cpuPercent, realtimeMisses }
 }
 ```
 
@@ -255,13 +249,13 @@ To run Warp STT in a standalone HTML page without a bundler, import directly fro
 
 ```html
 <script type="module">
-  import { SpeechEngine, MicrophoneCapture } from 'https://esm.sh/warp-stt';
+  import { SpeechEngine, MicrophoneCapture } from "https://esm.sh/warp-stt";
 
   const engine = await SpeechEngine.create();
   const session = engine.createSession({
-    mode: 'full-duplex', // or 'half-duplex'
-    preset: 'balanced',  // 'speed' | 'balanced' | 'quality'
-    onUpdate: (u) => console.log(u.committed, '|', u.pending),
+    mode: "full-duplex", // or 'half-duplex'
+    preset: "balanced", // 'speed' | 'balanced' | 'quality'
+    onUpdate: (u) => console.log(u.committed, "|", u.pending),
   });
 
   const mic = new MicrophoneCapture();

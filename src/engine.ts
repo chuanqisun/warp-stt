@@ -2,7 +2,7 @@
 // Pure WebAssembly Relaxed-SIMD Speech Recognition Engine (`warp-stt/engine`).
 // Zero DOM / Web Audio coupling: runs identically in Browsers, Web Workers, esm.sh, and Node.js.
 
-import { MODEL_BYTE_LENGTH, resolveDefaultModelUrl, resolveDefaultWasmUrl } from './assets.js';
+import { MODEL_BYTE_LENGTH, resolveDefaultModelUrl, resolveDefaultWasmUrl } from "./assets.js";
 import {
   DEC_LAYERS,
   ENGRAM_COUNT,
@@ -17,9 +17,9 @@ import {
   WASM_MEMORY_PAGES,
   type MemoryLayout,
   type Tokenizer,
-} from './cact.js';
-import { detectCapabilities, isNodeRuntime } from './capabilities.js';
-import { TranscriptionSession } from './session.js';
+} from "./cact.js";
+import { detectCapabilities, isNodeRuntime } from "./capabilities.js";
+import { TranscriptionSession } from "./session.js";
 import {
   SAMPLE_RATE,
   SUPPORTED_LANGUAGES,
@@ -33,48 +33,57 @@ import {
   type TranscribeOptions,
   type TranscribeResult,
   type WordTiming,
-} from './types.js';
+} from "./types.js";
 
 interface SttWasmExports {
-  compute_log_mel(
-    ctrl: number, pcm: number, n: number, gain: number,
-    fbSparse: number, fftTab: number, melOut: number, scratch: number,
-  ): number;
+  compute_log_mel(ctrl: number, pcm: number, n: number, gain: number, fbSparse: number, fftTab: number, melOut: number, scratch: number): number;
   run_stem(
-    ctrl: number, mel: number, tMel: number, stemDesc: number,
-    stemOut: number, stemA: number, stemB: number,
-    scratch: number, xq: number, sx: number, sumx: number,
+    ctrl: number,
+    mel: number,
+    tMel: number,
+    stemDesc: number,
+    stemOut: number,
+    stemA: number,
+    stemB: number,
+    scratch: number,
+    xq: number,
+    sx: number,
+    sumx: number,
   ): number;
-  run_encoder(
-    ctrl: number, stemOut: number, tEnc: number, encDesc: number,
-    ws: number, encOut: number, ckAll: number, cvAll: number,
-  ): void;
+  run_encoder(ctrl: number, stemOut: number, tEnc: number, encDesc: number, ws: number, encOut: number, ckAll: number, cvAll: number): void;
   run_decoder_step(
-    ctrl: number, tokensBase: number, beamSlots: number, isBeam: number,
-    pos0: number, J: number, tEnc: number, decDesc: number, ws: number,
-    ckAll: number, cvAll: number, logitsOut: number, xattnOut: number, lmMode: number,
+    ctrl: number,
+    tokensBase: number,
+    beamSlots: number,
+    isBeam: number,
+    pos0: number,
+    J: number,
+    tEnc: number,
+    decDesc: number,
+    ws: number,
+    ckAll: number,
+    cvAll: number,
+    logitsOut: number,
+    xattnOut: number,
+    lmMode: number,
   ): void;
-  copy_beam_slot(
-    decDesc: number, tokensBase: number, srcSlot: number, dstSlot: number, len: number,
-  ): void;
-  logsoftmax_topk(
-    logitsPtr: number, n: number, K: number, idsOut: number, lpsOut: number,
-  ): number;
+  copy_beam_slot(decDesc: number, tokensBase: number, srcSlot: number, dstSlot: number, len: number): void;
+  logsoftmax_topk(logitsPtr: number, n: number, K: number, idsOut: number, lpsOut: number): number;
   worker_loop(ctrl: number, tid: number): void;
 }
 
 const BROWSER_POOL_WORKER_CODE = `self.onmessage=function(e){var d=e.data;var i=new WebAssembly.Instance(new WebAssembly.Module(d.wasmBytes),{env:{memory:d.memory}});self.postMessage('ready');i.exports.worker_loop(d.ctrl,d.tid);};`;
 const NODE_POOL_WORKER_URL =
-  'data:text/javascript,' +
+  "data:text/javascript," +
   encodeURIComponent(
     `import { workerData, parentPort } from 'node:worker_threads';` +
-    `const { wasmBytes, memory, ctrl, tid } = workerData;` +
-    `const inst = new WebAssembly.Instance(new WebAssembly.Module(wasmBytes), { env: { memory } });` +
-    `parentPort.postMessage('ready');` +
-    `inst.exports.worker_loop(ctrl, tid);`,
+      `const { wasmBytes, memory, ctrl, tid } = workerData;` +
+      `const inst = new WebAssembly.Instance(new WebAssembly.Module(wasmBytes), { env: { memory } });` +
+      `parentPort.postMessage('ready');` +
+      `inst.exports.worker_loop(ctrl, tid);`,
   );
 
-const nowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+const nowMs = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 /** Whistle's p99 20 ms-block RMS normalization gain (`target = 0.1 / p99`). */
 export function computeWhistleGain(pcm: Float32Array): number {
@@ -95,18 +104,15 @@ export function computeWhistleGain(pcm: Float32Array): number {
   return p99 > 1e-6 ? 0.1 / p99 : 1.0;
 }
 
-function resolveWasmUrl(filename: 'warp_stt_mt.wasm' | 'warp_stt_st.wasm', baseUrl?: string | URL): URL {
+function resolveWasmUrl(filename: "warp_stt_mt.wasm" | "warp_stt_st.wasm", baseUrl?: string | URL): URL {
   if (baseUrl instanceof URL) {
-    const norm = baseUrl.href.endsWith('/') ? baseUrl : new URL(`${baseUrl.href}/`);
+    const norm = baseUrl.href.endsWith("/") ? baseUrl : new URL(`${baseUrl.href}/`);
     return new URL(filename, norm);
   }
-  if (typeof baseUrl === 'string') {
-    const norm = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  if (typeof baseUrl === "string") {
+    const norm = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
     if (/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(norm)) return new URL(filename, norm);
-    const origin =
-      (typeof document !== 'undefined' && document.baseURI) ||
-      (typeof location !== 'undefined' && location.href) ||
-      import.meta.url;
+    const origin = (typeof document !== "undefined" && document.baseURI) || (typeof location !== "undefined" && location.href) || import.meta.url;
     return new URL(`${norm}${filename}`, origin);
   }
   return resolveDefaultWasmUrl(filename);
@@ -116,19 +122,15 @@ function defaultModelUrl(): URL {
   return resolveDefaultModelUrl();
 }
 
-async function fetchBinary(
-  url: string | URL,
-  phase: 'wasm' | 'model',
-  onProgress?: (ev: ProgressEvent) => void,
-): Promise<Uint8Array> {
+async function fetchBinary(url: string | URL, phase: "wasm" | "model", onProgress?: (ev: ProgressEvent) => void): Promise<Uint8Array> {
   const href = url instanceof URL ? url.href : url;
-  if (href.startsWith('file://') && isNodeRuntime()) {
-    const fsSpec = 'node:fs/promises';
-    const urlSpec = 'node:url';
-    const [{ readFile }, { fileURLToPath }] = (await Promise.all([
-      import(/* @vite-ignore */ fsSpec),
-      import(/* @vite-ignore */ urlSpec),
-    ])) as [{ readFile(p: string): Promise<Uint8Array> }, { fileURLToPath(u: string): string }];
+  if (href.startsWith("file://") && isNodeRuntime()) {
+    const fsSpec = "node:fs/promises";
+    const urlSpec = "node:url";
+    const [{ readFile }, { fileURLToPath }] = (await Promise.all([import(/* @vite-ignore */ fsSpec), import(/* @vite-ignore */ urlSpec)])) as [
+      { readFile(p: string): Promise<Uint8Array> },
+      { fileURLToPath(u: string): string },
+    ];
     const buf = await readFile(fileURLToPath(href));
     const out = new Uint8Array(buf.byteLength);
     out.set(buf);
@@ -138,8 +140,8 @@ async function fetchBinary(
 
   const res = await fetch(href);
   if (!res.ok) throw new Error(`Failed to fetch ${phase} (${href}): HTTP ${res.status}`);
-  const headerTotal = Number(res.headers.get('content-length')) || 0;
-  const total = headerTotal || (phase === 'model' ? MODEL_BYTE_LENGTH : 0);
+  const headerTotal = Number(res.headers.get("content-length")) || 0;
+  const total = headerTotal || (phase === "model" ? MODEL_BYTE_LENGTH : 0);
   if (!res.body || !onProgress) {
     const ab = await res.arrayBuffer();
     onProgress?.({ phase, loaded: ab.byteLength, total: total || ab.byteLength });
@@ -220,7 +222,7 @@ export class SpeechEngine implements SpeechRecognizer {
   private workersStarted = false;
   private disposed = false;
 
-  constructor(wasmBytes: Uint8Array, cactBytes: Uint8Array, options: Pick<EngineOptions, 'threads'> = {}) {
+  constructor(wasmBytes: Uint8Array, cactBytes: Uint8Array, options: Pick<EngineOptions, "threads"> = {}) {
     const t0 = nowMs();
     this.wasmBytes = wasmBytes;
     this.wasmByteLength = wasmBytes.byteLength;
@@ -229,9 +231,7 @@ export class SpeechEngine implements SpeechRecognizer {
     const wantsShared = wasmRequiresSharedMemory(wasmBytes);
     const reqThreads = options.threads ?? (wantsShared ? caps.recommendedThreads : 1);
     if (wantsShared && !caps.sharedArrayBuffer) {
-      throw new Error(
-        'warp_stt_mt.wasm requires SharedArrayBuffer (COOP/COEP headers). Load warp_stt_st.wasm for single-threaded fallback.',
-      );
+      throw new Error("warp_stt_mt.wasm requires SharedArrayBuffer (COOP/COEP headers). Load warp_stt_st.wasm for single-threaded fallback.");
     }
     this.sharedMemory = wantsShared;
     this.threads = wantsShared ? Math.max(1, Math.min(8, reqThreads)) : 1;
@@ -240,15 +240,10 @@ export class SpeechEngine implements SpeechRecognizer {
     this.tokenizer = parsed.tokenizer;
 
     this.mem = new WebAssembly.Memory(
-      wantsShared
-        ? { initial: WASM_MEMORY_PAGES, maximum: 4096, shared: true }
-        : { initial: WASM_MEMORY_PAGES, maximum: 4096 },
+      wantsShared ? { initial: WASM_MEMORY_PAGES, maximum: 4096, shared: true } : { initial: WASM_MEMORY_PAGES, maximum: 4096 },
     );
     this.buf = this.mem.buffer;
-    const inst = new WebAssembly.Instance(
-      new WebAssembly.Module(wasmBytes as unknown as BufferSource),
-      { env: { memory: this.mem } },
-    );
+    const inst = new WebAssembly.Instance(new WebAssembly.Module(wasmBytes as unknown as BufferSource), { env: { memory: this.mem } });
     this.E = inst.exports as unknown as SttWasmExports;
     this.L = packModelIntoMemory(this.buf, parsed, this.threads);
     this.ctrlI32 = new Int32Array(this.buf, this.L.pCtrl, 32);
@@ -278,27 +273,25 @@ export class SpeechEngine implements SpeechRecognizer {
 
     let wasmBytes = options.wasmBytes;
     if (!wasmBytes) {
-      const filename = useMt ? 'warp_stt_mt.wasm' : 'warp_stt_st.wasm';
+      const filename = useMt ? "warp_stt_mt.wasm" : "warp_stt_st.wasm";
       const explicitUrl = useMt ? options.wasmMtUrl : (options.wasmStUrl ?? options.wasmMtUrl);
       if (explicitUrl) {
-        wasmBytes = await fetchBinary(explicitUrl, 'wasm', options.onProgress);
+        wasmBytes = await fetchBinary(explicitUrl, "wasm", options.onProgress);
       } else if (options.loadWasm) {
         const raw = await options.loadWasm(filename);
         wasmBytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
-        options.onProgress?.({ phase: 'wasm', loaded: wasmBytes.byteLength, total: wasmBytes.byteLength });
+        options.onProgress?.({ phase: "wasm", loaded: wasmBytes.byteLength, total: wasmBytes.byteLength });
       } else {
-        wasmBytes = await fetchBinary(resolveWasmUrl(filename, options.wasmBaseUrl), 'wasm', options.onProgress);
+        wasmBytes = await fetchBinary(resolveWasmUrl(filename, options.wasmBaseUrl), "wasm", options.onProgress);
       }
     }
 
-    const modelBytes =
-      options.modelBytes ??
-      (await fetchBinary(options.modelUrl ?? defaultModelUrl(), 'model', options.onProgress));
+    const modelBytes = options.modelBytes ?? (await fetchBinary(options.modelUrl ?? defaultModelUrl(), "model", options.onProgress));
 
-    options.onProgress?.({ phase: 'init', loaded: 0, total: 1 });
+    options.onProgress?.({ phase: "init", loaded: 0, total: 1 });
     const engine = new SpeechEngine(wasmBytes, modelBytes, { threads: desiredThreads });
     await engine.startWorkers();
-    options.onProgress?.({ phase: 'init', loaded: 1, total: 1 });
+    options.onProgress?.({ phase: "init", loaded: 1, total: 1 });
     return engine;
   }
 
@@ -309,20 +302,36 @@ export class SpeechEngine implements SpeechRecognizer {
     const nHelpers = this.threads - 1;
 
     if (isNodeRuntime()) {
-      const wtSpec = 'node:worker_threads';
-      const wt = (await import(/* @vite-ignore */ wtSpec)) as typeof import('node:worker_threads');
+      const wtSpec = "node:worker_threads";
+      const wt = (await import(/* @vite-ignore */ wtSpec)) as {
+        Worker: new (
+          url: URL,
+          opts: { workerData: unknown },
+        ) => {
+          once(event: string, listener: (err?: unknown) => void): void;
+          terminate(): Promise<number>;
+        };
+      };
       const url = new URL(NODE_POOL_WORKER_URL);
       const ready: Array<Promise<void>> = [];
       for (let tid = 1; tid <= nHelpers; tid++) {
         const w = new wt.Worker(url, {
           workerData: { wasmBytes: this.wasmBytes, memory: this.mem, ctrl: this.L.pCtrl, tid },
         });
-        ready.push(new Promise((res, rej) => { w.once('message', () => res()); w.once('error', rej); }));
-        this.poolWorkers.push({
-          terminate: () => new Promise<void>((res) => {
-            w.once('exit', () => res());
-            setTimeout(() => { void w.terminate().then(() => res()); }, 200);
+        ready.push(
+          new Promise((res, rej) => {
+            w.once("message", () => res());
+            w.once("error", rej);
           }),
+        );
+        this.poolWorkers.push({
+          terminate: () =>
+            new Promise<void>((res) => {
+              w.once("exit", () => res());
+              setTimeout(() => {
+                void w.terminate().then(() => res());
+              }, 200);
+            }),
         });
       }
       await Promise.all(ready);
@@ -330,14 +339,23 @@ export class SpeechEngine implements SpeechRecognizer {
       return;
     }
 
-    const blobUrl = URL.createObjectURL(new Blob([BROWSER_POOL_WORKER_CODE], { type: 'text/javascript' }));
+    const blobUrl = URL.createObjectURL(new Blob([BROWSER_POOL_WORKER_CODE], { type: "text/javascript" }));
     try {
       const ready: Array<Promise<void>> = [];
       for (let tid = 1; tid <= nHelpers; tid++) {
         const w = new Worker(blobUrl);
-        ready.push(new Promise((res, rej) => { w.onmessage = () => res(); w.onerror = (e) => rej(e); }));
+        ready.push(
+          new Promise((res, rej) => {
+            w.onmessage = () => res();
+            w.onerror = (e) => rej(e);
+          }),
+        );
         w.postMessage({ wasmBytes: this.wasmBytes, memory: this.mem, ctrl: this.L.pCtrl, tid });
-        this.poolWorkers.push({ terminate: async () => { w.terminate(); } });
+        this.poolWorkers.push({
+          terminate: async () => {
+            w.terminate();
+          },
+        });
       }
       await Promise.all(ready);
       await new Promise((r) => setTimeout(r, 5));
@@ -377,7 +395,19 @@ export class SpeechEngine implements SpeechRecognizer {
     const t0 = nowMs();
     const melFrames = this.E.compute_log_mel(ctrl, this.L.pPcm, n, gain, this.L.pFbSparse, this.L.pFftTab, this.L.pMel, this.L.pScratch);
     const t1 = nowMs();
-    const encoderFrames = this.E.run_stem(ctrl, this.L.pMel, melFrames, this.L.pStemDesc, this.L.pStemOut, this.L.pStemA, this.L.pStemB, this.L.pScratch, this.L.pXq, this.L.pSx, this.L.pSumx);
+    const encoderFrames = this.E.run_stem(
+      ctrl,
+      this.L.pMel,
+      melFrames,
+      this.L.pStemDesc,
+      this.L.pStemOut,
+      this.L.pStemA,
+      this.L.pStemB,
+      this.L.pScratch,
+      this.L.pXq,
+      this.L.pSx,
+      this.L.pSumx,
+    );
     const t2 = nowMs();
     this.E.run_encoder(ctrl, this.L.pStemOut, encoderFrames, this.L.pEncDesc, this.L.pWs, this.L.pEncOut, this.L.pCkAll, this.L.pCvAll);
     const t3 = nowMs();
@@ -399,7 +429,7 @@ export class SpeechEngine implements SpeechRecognizer {
   private transcribeLongBatch(pcm: Float32Array, options: TranscribeOptions): TranscribeResult {
     const t0 = nowMs();
     const session = new TranscriptionSession(this, {
-      mode: 'half-duplex',
+      mode: "half-duplex",
       language: options.language,
       beamSize: options.beamSize,
     });
@@ -429,7 +459,10 @@ export class SpeechEngine implements SpeechRecognizer {
     let bestV = -1;
     for (let t = 0; t < tEnc; t++) {
       const v = xv[off + t];
-      if (v > bestV) { bestV = v; bestT = t; }
+      if (v > bestV) {
+        bestV = v;
+        bestT = t;
+      }
     }
     return bestT;
   }
@@ -453,7 +486,7 @@ export class SpeechEngine implements SpeechRecognizer {
   }
 
   private transcribeWindow(pcm: Float32Array, options: TranscribeOptions): TranscribeResult {
-    const langIdx = SUPPORTED_LANGUAGES.indexOf((options.language ?? 'en') as (typeof SUPPORTED_LANGUAGES)[number]);
+    const langIdx = SUPPORTED_LANGUAGES.indexOf((options.language ?? "en") as (typeof SUPPORTED_LANGUAGES)[number]);
     const langId = LANG_TOKEN_BASE + (langIdx >= 0 ? langIdx : 0);
     const beamSize = Math.max(1, Math.min(MAX_BEAMS, Math.round(options.beamSize ?? MAX_BEAMS)));
     const lenAlpha = options.lengthAlpha ?? 1.0;
@@ -489,13 +522,24 @@ export class SpeechEngine implements SpeechRecognizer {
     for (let i = 0; i < P; i++) tok0[2 + i] = prefixIds[i];
 
     bSlots[0] = 0;
-    for (let p = 0; p < prefillLen; ) {
+    for (let p = 0; p < prefillLen;) {
       const chunk = Math.min(16, prefillLen - p);
       const isLast = p + chunk >= prefillLen;
       this.E.run_decoder_step(
-        ctrl, this.L.pTokens, this.L.pBeamSlots, 0, p, chunk, enc.encoderFrames,
-        this.L.pDecDesc, this.L.pWs, this.L.pCkAll, this.L.pCvAll,
-        isLast ? this.L.pLogits : 0, xattnPtr, isLast ? 2 : 0,
+        ctrl,
+        this.L.pTokens,
+        this.L.pBeamSlots,
+        0,
+        p,
+        chunk,
+        enc.encoderFrames,
+        this.L.pDecDesc,
+        this.L.pWs,
+        this.L.pCkAll,
+        this.L.pCvAll,
+        isLast ? this.L.pLogits : 0,
+        xattnPtr,
+        isLast ? 2 : 0,
       );
       if (slotFrames) {
         for (let j = 0; j < chunk; j++) slotFrames[0][p + j] = this.extractL4H4Frame(j, chunk, enc.encoderFrames);
@@ -506,8 +550,7 @@ export class SpeechEngine implements SpeechRecognizer {
     const initTop = this.logSoftmaxTopK(this.L.pLogits, beamSize);
     const ttftMs = nowMs() - t0;
     const baseIds = P > 0 ? Array.from(prefixIds.slice(0, P)) : [];
-    const snapFrames = (slot: number, nIds: number) =>
-      slotFrames ? Array.from(slotFrames[slot].subarray(1, 1 + nIds)) : undefined;
+    const snapFrames = (slot: number, nIds: number) => (slotFrames ? Array.from(slotFrames[slot].subarray(1, 1 + nIds)) : undefined);
 
     let active: Array<{ slot: number; ids: number[]; score: number }> = [];
     const finished: Array<{ ids: number[]; score: number; frames?: number[] }> = [];
@@ -531,9 +574,20 @@ export class SpeechEngine implements SpeechRecognizer {
       const B = active.length;
       for (let i = 0; i < B; i++) bSlots[i] = active[i].slot;
       this.E.run_decoder_step(
-        ctrl, this.L.pTokens, this.L.pBeamSlots, 1, pos, B, enc.encoderFrames,
-        this.L.pDecDesc, this.L.pWs, this.L.pCkAll, this.L.pCvAll,
-        this.L.pLogits, xattnPtr, 1,
+        ctrl,
+        this.L.pTokens,
+        this.L.pBeamSlots,
+        1,
+        pos,
+        B,
+        enc.encoderFrames,
+        this.L.pDecDesc,
+        this.L.pWs,
+        this.L.pCkAll,
+        this.L.pCvAll,
+        this.L.pLogits,
+        xattnPtr,
+        1,
       );
       if (slotFrames) {
         for (let i = 0; i < B; i++) slotFrames[active[i].slot][pos] = this.extractL4H4Frame(i, B, enc.encoderFrames);
@@ -597,9 +651,7 @@ export class SpeechEngine implements SpeechRecognizer {
       if (finished.length >= beamSize) break;
     }
 
-    const all = finished.length > 0
-      ? finished
-      : active.map((b) => ({ ids: b.ids, score: b.score, frames: snapFrames(b.slot, b.ids.length) }));
+    const all = finished.length > 0 ? finished : active.map((b) => ({ ids: b.ids, score: b.score, frames: snapFrames(b.slot, b.ids.length) }));
     all.sort((a, b) => normScore(b) - normScore(a));
     const best = all[0] ?? { ids: [], frames: undefined };
     const decodeMs = nowMs() - tDec0;

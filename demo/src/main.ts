@@ -1,4 +1,4 @@
-import { AudioRecorder, MicrophoneCapture, SAMPLE_RATE, computeRms, decodeAudioFile, encodeWav } from 'warp-stt/audio';
+import { AudioRecorder, MicrophoneCapture, SAMPLE_RATE, computeRms, decodeAudioFile, encodeWav } from "warp-stt/audio";
 import {
   MODEL_BYTE_LENGTH,
   deleteCachedModel,
@@ -10,75 +10,73 @@ import {
   type TranscriptionMode,
   type TranscriptUpdate,
   type WordTiming,
-} from 'warp-stt/engine';
-import { WorkerClient } from 'warp-stt/worker';
-import SttWorker from 'warp-stt/worker-host?worker';
-import sampleWavUrl from './assets/sample.wav?url';
+} from "warp-stt/engine";
+import { WorkerClient } from "warp-stt/worker";
+import SttWorker from "warp-stt/worker-host?worker";
+import sampleWavUrl from "./assets/sample.wav?url";
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const langSelect = $<HTMLSelectElement>('language');
-const btnTheme = $<HTMLButtonElement>('btn-theme');
+const langSelect = $<HTMLSelectElement>("language");
+const btnTheme = $<HTMLButtonElement>("btn-theme");
 
-const modelCard = $<HTMLElement>('model-card');
-const btnDownload = $<HTMLButtonElement>('btn-download');
-const dlProgress = $<HTMLDivElement>('dl-progress');
-const dlBarWrap = $<HTMLDivElement>('dl-bar-wrap');
-const dlBar = $<HTMLDivElement>('dl-bar');
-const dlText = $<HTMLOutputElement>('dl-text');
-const btnDeleteModel = $<HTMLButtonElement>('btn-delete-model');
+const modelCard = $<HTMLElement>("model-card");
+const btnDownload = $<HTMLButtonElement>("btn-download");
+const dlProgress = $<HTMLDivElement>("dl-progress");
+const dlBarWrap = $<HTMLDivElement>("dl-bar-wrap");
+const dlBar = $<HTMLDivElement>("dl-bar");
+const dlText = $<HTMLOutputElement>("dl-text");
+const btnDeleteModel = $<HTMLButtonElement>("btn-delete-model");
 
 const modeRadios = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="mode"]'));
-const modeDesc = $<HTMLParagraphElement>('mode-desc');
-const tradeoffRow = $<HTMLDivElement>('tradeoff-row');
-const qualitySlider = $<HTMLInputElement>('quality-slider');
-const tradeoffLabel = $<HTMLOutputElement>('tradeoff-label');
+const modeDesc = $<HTMLParagraphElement>("mode-desc");
+const tradeoffRow = $<HTMLDivElement>("tradeoff-row");
+const qualitySlider = $<HTMLInputElement>("quality-slider");
+const tradeoffLabel = $<HTMLOutputElement>("tradeoff-label");
 
-const btnMic = $<HTMLButtonElement>('btn-mic');
-const btnSample = $<HTMLButtonElement>('btn-sample');
-const fileInput = $<HTMLInputElement>('file-input');
-const btnClear = $<HTMLButtonElement>('btn-clear');
-const meterWrap = $<HTMLDivElement>('meter-wrap');
-const micBar = $<HTMLDivElement>('mic-bar');
-const outCommitted = $<HTMLSpanElement>('out-committed');
-const outPending = $<HTMLSpanElement>('out-pending');
-const playback = $<HTMLAudioElement>('playback');
-const outWords = $<HTMLPreElement>('out-words');
+const btnMic = $<HTMLButtonElement>("btn-mic");
+const btnSample = $<HTMLButtonElement>("btn-sample");
+const fileInput = $<HTMLInputElement>("file-input");
+const btnClear = $<HTMLButtonElement>("btn-clear");
+const meterWrap = $<HTMLDivElement>("meter-wrap");
+const micBar = $<HTMLDivElement>("mic-bar");
+const outCommitted = $<HTMLSpanElement>("out-committed");
+const outPending = $<HTMLSpanElement>("out-pending");
+const playback = $<HTMLAudioElement>("playback");
+const outWords = $<HTMLPreElement>("out-words");
 
-const cardPrimary = $<HTMLDivElement>('card-primary');
-const labelPrimary = $<HTMLSpanElement>('label-primary');
-const mPrimary = $<HTMLOutputElement>('m-primary');
-const mFinal = $<HTMLOutputElement>('m-final');
-const mTtft = $<HTMLOutputElement>('m-ttft');
-const mSpeed = $<HTMLOutputElement>('m-speed');
+const cardPrimary = $<HTMLDivElement>("card-primary");
+const labelPrimary = $<HTMLSpanElement>("label-primary");
+const mPrimary = $<HTMLOutputElement>("m-primary");
+const mFinal = $<HTMLOutputElement>("m-final");
+const mTtft = $<HTMLOutputElement>("m-ttft");
+const mSpeed = $<HTMLOutputElement>("m-speed");
 
 const MODEL_MB = (MODEL_BYTE_LENGTH / 1e6).toFixed(1);
-const PRESET_STOPS: readonly LatencyPreset[] = ['speed', 'balanced', 'quality'];
+const PRESET_STOPS: readonly LatencyPreset[] = ["speed", "balanced", "quality"];
 const PRESET_LABELS: Record<LatencyPreset, string> = {
-  speed: 'Speed',
-  balanced: 'Balanced',
-  quality: 'Quality',
+  speed: "Speed",
+  balanced: "Balanced",
+  quality: "Quality",
 };
 const MODE_DESC: Record<TranscriptionMode, string> = {
-  'full-duplex': 'Stream audio chunks in and stream finalized + tentative text out live.',
-  'half-duplex': 'Stream audio chunks in (front-loads work silently), hold text until stop, then finalize with zero quality loss.',
-  batch: 'Send complete audio in, process once, and get full text out.',
+  "full-duplex": "Stream audio chunks in and stream finalized + tentative text out live.",
+  "half-duplex": "Stream audio chunks in (front-loads work silently), hold text until stop, then finalize with zero quality loss.",
+  batch: "Send complete audio in, process once, and get full text out.",
 };
-const TOOLTIP_AVG_LATENCY =
-  'Average delay from each word\'s speech end timestamp until it is finalized on screen, including compute.';
-const TOOLTIP_COMMIT_START =
-  'Wall-clock time from committing audio until transcription output begins.';
+const TOOLTIP_AVG_LATENCY = "Average delay from each word's speech end timestamp until it is finalized on screen, including compute.";
+const TOOLTIP_COMMIT_START = "Wall-clock time from committing audio until transcription output begins.";
 
 // High-contrast theme toggle backed by modern CSS `color-scheme`
-const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
-let theme: 'light' | 'dark' = systemDark() ? 'dark' : 'light';
-const applyTheme = (next: 'light' | 'dark') => {
+const systemDark = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
+let theme: "light" | "dark" = systemDark() ? "dark" : "light";
+const applyTheme = (next: "light" | "dark") => {
   theme = next;
   document.documentElement.dataset.theme = next;
-  btnTheme.textContent = next === 'dark' ? 'Light' : 'Dark';
+  btnTheme.textContent = next === "dark" ? "Light" : "Dark";
 };
 applyTheme(theme);
-btnTheme.addEventListener('click', () => applyTheme(theme === 'dark' ? 'light' : 'dark'));
+btnTheme.addEventListener("click", () => applyTheme(theme === "dark" ? "light" : "dark"));
 
 let client: WorkerClient | null = null;
 let downloading = false;
@@ -91,9 +89,8 @@ let pushQueue: Promise<unknown> = Promise.resolve();
 let playbackUrl: string | null = null;
 let commitAtMs = 0;
 
-const getMode = (): TranscriptionMode =>
-  (modeRadios.find((r) => r.checked)?.value as TranscriptionMode) ?? 'full-duplex';
-const getPreset = (): LatencyPreset => PRESET_STOPS[Number(qualitySlider.value)] ?? 'balanced';
+const getMode = (): TranscriptionMode => (modeRadios.find((r) => r.checked)?.value as TranscriptionMode) ?? "full-duplex";
+const getPreset = (): LatencyPreset => PRESET_STOPS[Number(qualitySlider.value)] ?? "balanced";
 
 function setMetrics(primary: string, finalVal: string, ttft: string, speed: string): void {
   mPrimary.textContent = primary;
@@ -103,117 +100,103 @@ function setMetrics(primary: string, finalVal: string, ttft: string, speed: stri
 }
 
 function clearOutput(): void {
-  outCommitted.textContent = '';
-  outPending.textContent = '';
-  outWords.textContent = '';
+  outCommitted.textContent = "";
+  outPending.textContent = "";
+  outWords.textContent = "";
   playback.hidden = true;
-  setMetrics('—', '—', '—', '—');
+  setMetrics("—", "—", "—", "—");
 }
 
 function renderWords(words?: WordTiming[]): void {
-  outWords.textContent = words?.length
-    ? words.map((w) => `[${w.startSec.toFixed(2)}s -> ${w.endSec.toFixed(2)}s] ${w.text}`).join('\n')
-    : '';
+  outWords.textContent = words?.length ? words.map((w) => `[${w.startSec.toFixed(2)}s -> ${w.endSec.toFixed(2)}s] ${w.text}`).join("\n") : "";
 }
 
 function setProcessingMeter(visible: boolean, rms = 0): void {
   meterWrap.hidden = !visible;
-  micBar.style.width = visible ? `${Math.min(100, rms * 450)}%` : '0%';
+  micBar.style.width = visible ? `${Math.min(100, rms * 450)}%` : "0%";
 }
 
 function setDownloadProgress(loaded: number, total: number, label?: string): void {
   const denom = total > 0 ? total : MODEL_BYTE_LENGTH;
   const pct = Math.min(100, Math.round((loaded / denom) * 100));
   dlBar.style.width = `${pct}%`;
-  dlBarWrap.setAttribute('aria-valuenow', String(pct));
+  dlBarWrap.setAttribute("aria-valuenow", String(pct));
   dlText.textContent = label ?? `${(loaded / 1e6).toFixed(1)} / ${(denom / 1e6).toFixed(1)} MB · ${pct}%`;
 }
 
 function syncUi(): void {
   const mode = getMode();
   const ready = Boolean(client);
-  const isFull = mode === 'full-duplex';
+  const isFull = mode === "full-duplex";
 
   modeDesc.textContent = MODE_DESC[mode];
-  tradeoffRow.classList.toggle('is-disabled', !isFull);
+  tradeoffRow.classList.toggle("is-disabled", !isFull);
   qualitySlider.disabled = !isFull;
   tradeoffLabel.textContent = PRESET_LABELS[getPreset()];
-  labelPrimary.textContent = isFull ? 'Avg Latency' : 'Commit → Start';
+  labelPrimary.textContent = isFull ? "Avg Latency" : "Commit → Start";
   cardPrimary.dataset.tooltip = isFull ? TOOLTIP_AVG_LATENCY : TOOLTIP_COMMIT_START;
 
   modelCard.hidden = ready;
   btnDownload.disabled = downloading;
-  btnDownload.textContent = downloading ? 'Downloading…' : `Download Model (${MODEL_MB} MB)`;
+  btnDownload.textContent = downloading ? "Downloading…" : `Download Model (${MODEL_MB} MB)`;
   dlProgress.hidden = !downloading;
 
   btnDeleteModel.hidden = !ready;
   btnDeleteModel.disabled = active;
 
   btnMic.disabled = !ready;
-  btnMic.textContent = active ? (mode === 'batch' ? 'Stop & Transcribe' : 'Stop & Finalize') : 'Start Mic';
+  btnMic.textContent = active ? (mode === "batch" ? "Stop & Transcribe" : "Stop & Finalize") : "Start Mic";
   btnSample.disabled = !ready || active;
   fileInput.disabled = !ready || active;
   for (const r of modeRadios) r.disabled = active;
   if (!active) setProcessingMeter(false);
 }
 
-function sessionOptions(mode: 'full-duplex' | 'half-duplex'): SessionOptions {
-  return mode === 'half-duplex'
-    ? { mode, language: langSelect.value }
-    : { mode, preset: getPreset(), language: langSelect.value };
+function sessionOptions(mode: "full-duplex" | "half-duplex"): SessionOptions {
+  return mode === "half-duplex" ? { mode, language: langSelect.value } : { mode, preset: getPreset(), language: langSelect.value };
 }
 
 function renderStreamUpdate(u: TranscriptUpdate): void {
   const now = performance.now();
   outCommitted.textContent = u.committed;
-  outPending.textContent = u.pending ? (u.committed ? ` ${u.pending}` : u.pending) : '';
+  outPending.textContent = u.pending ? (u.committed ? ` ${u.pending}` : u.pending) : "";
   if (u.words.length > 0) renderWords(u.words);
 
   const s = u.stats;
-  if (u.mode === 'full-duplex') {
-    const avgLatStr = s.avgWordLatencyMs > 0 ? `${s.avgWordLatencyMs.toFixed(0)} ms` : '…';
-    const commitToFinal = u.isFinal ? `${Math.max(0, now - commitAtMs).toFixed(1)} ms` : 'live';
-    setMetrics(
-      avgLatStr,
-      commitToFinal,
-      `${s.lastTtftMs.toFixed(1)} ms`,
-      `${s.tokensPerSec} tok/s`,
-    );
+  if (u.mode === "full-duplex") {
+    const avgLatStr = s.avgWordLatencyMs > 0 ? `${s.avgWordLatencyMs.toFixed(0)} ms` : "…";
+    const commitToFinal = u.isFinal ? `${Math.max(0, now - commitAtMs).toFixed(1)} ms` : "live";
+    setMetrics(avgLatStr, commitToFinal, `${s.lastTtftMs.toFixed(1)} ms`, `${s.tokensPerSec} tok/s`);
   } else if (u.isFinal) {
     const commitToFinal = Math.max(0, now - commitAtMs);
     const commitToStart = Math.max(0, Math.min(commitToFinal, commitToFinal - s.finalizeMs + s.lastTtftMs));
-    setMetrics(
-      `${commitToStart.toFixed(1)} ms`,
-      `${commitToFinal.toFixed(1)} ms`,
-      `${s.lastTtftMs.toFixed(1)} ms`,
-      `${s.tokensPerSec} tok/s`,
-    );
+    setMetrics(`${commitToStart.toFixed(1)} ms`, `${commitToFinal.toFixed(1)} ms`, `${s.lastTtftMs.toFixed(1)} ms`, `${s.tokensPerSec} tok/s`);
   }
 }
 
 for (const r of modeRadios) {
-  r.addEventListener('change', () => {
+  r.addEventListener("change", () => {
     clearOutput();
     syncUi();
   });
 }
-qualitySlider.addEventListener('input', () => {
+qualitySlider.addEventListener("input", () => {
   tradeoffLabel.textContent = PRESET_LABELS[getPreset()];
-  if (session && active && session.mode === 'full-duplex') {
+  if (session && active && session.mode === "full-duplex") {
     void session.updateOptions({ preset: getPreset() });
   }
 });
-langSelect.addEventListener('change', () => {
+langSelect.addEventListener("change", () => {
   if (session && active) void session.updateOptions({ language: langSelect.value });
 });
-btnClear.addEventListener('click', () => {
+btnClear.addEventListener("click", () => {
   clearOutput();
 });
 
 async function loadAndInitEngine(fromCacheOnly = false): Promise<void> {
   if (client || downloading) return;
   downloading = true;
-  setDownloadProgress(0, MODEL_BYTE_LENGTH, fromCacheOnly ? 'Loading from cache…' : undefined);
+  setDownloadProgress(0, MODEL_BYTE_LENGTH, fromCacheOnly ? "Loading from cache…" : undefined);
   syncUi();
 
   try {
@@ -222,23 +205,23 @@ async function loadAndInitEngine(fromCacheOnly = false): Promise<void> {
         setDownloadProgress(loaded, total);
       },
     });
-    setDownloadProgress(modelBytes.byteLength, modelBytes.byteLength, 'Unpacking weights…');
+    setDownloadProgress(modelBytes.byteLength, modelBytes.byteLength, "Unpacking weights…");
 
     client = await WorkerClient.create({
       createWorker: () => new SttWorker(),
       modelBytes,
     });
   } catch (err) {
-    console.error('warp-stt init failed:', err);
+    console.error("warp-stt init failed:", err);
   } finally {
     downloading = false;
     syncUi();
   }
 }
 
-btnDownload.addEventListener('click', () => void loadAndInitEngine(false));
+btnDownload.addEventListener("click", () => void loadAndInitEngine(false));
 
-btnDeleteModel.addEventListener('click', async () => {
+btnDeleteModel.addEventListener("click", async () => {
   if (active) return;
   btnDeleteModel.disabled = true;
   if (client) {
@@ -268,12 +251,12 @@ async function runBuffer(pcm: Float32Array): Promise<void> {
   setProcessingMeter(true, computeRms(pcm));
 
   if (playbackUrl) URL.revokeObjectURL(playbackUrl);
-  playbackUrl = URL.createObjectURL(new Blob([encodeWav(pcm) as unknown as BlobPart], { type: 'audio/wav' }));
+  playbackUrl = URL.createObjectURL(new Blob([encodeWav(pcm) as unknown as BlobPart], { type: "audio/wav" }));
   playback.src = playbackUrl;
   playback.hidden = false;
 
   try {
-    if (mode === 'batch') {
+    if (mode === "batch") {
       commitAtMs = performance.now();
       let firstTokAt = 0;
       const res = await client.transcribe(pcm, {
@@ -314,7 +297,7 @@ async function runBuffer(pcm: Float32Array): Promise<void> {
     commitAtMs = performance.now();
     renderStreamUpdate(await session.finalize());
   } catch (err) {
-    console.error('warp-stt error:', err);
+    console.error("warp-stt error:", err);
   } finally {
     session = null;
     active = false;
@@ -323,7 +306,7 @@ async function runBuffer(pcm: Float32Array): Promise<void> {
   }
 }
 
-btnMic.addEventListener('click', async () => {
+btnMic.addEventListener("click", async () => {
   if (!client) return;
 
   // Stop & commit / finalize
@@ -341,14 +324,17 @@ btnMic.addEventListener('click', async () => {
     active = false;
     commitAtMs = performance.now();
     try {
-      if (mic) { await mic.stop(); mic = null; }
+      if (mic) {
+        await mic.stop();
+        mic = null;
+      }
       await pushQueue;
       if (session) {
         renderStreamUpdate(await session.finalize());
         session = null;
       }
     } catch (err) {
-      console.error('warp-stt finalize error:', err);
+      console.error("warp-stt finalize error:", err);
     } finally {
       syncUi();
     }
@@ -362,7 +348,7 @@ btnMic.addEventListener('click', async () => {
   syncUi();
   setProcessingMeter(true, 0);
   try {
-    if (mode === 'batch') {
+    if (mode === "batch") {
       recorder = new AudioRecorder();
       await recorder.start({
         onLevel: (rms) => setProcessingMeter(true, rms),
@@ -378,28 +364,30 @@ btnMic.addEventListener('click', async () => {
       onChunk: (pcm16k) => {
         const s = session;
         if (!s || !active) return;
-        pushQueue = pushQueue.then(() => s.push(pcm16k)).catch((err) => {
-          console.error('warp-stt stream error:', err);
-        });
+        pushQueue = pushQueue
+          .then(() => s.push(pcm16k))
+          .catch((err) => {
+            console.error("warp-stt stream error:", err);
+          });
       },
     });
   } catch (err) {
     active = false;
     session = null;
     setProcessingMeter(false);
-    console.error('warp-stt mic error:', err);
+    console.error("warp-stt mic error:", err);
     syncUi();
   }
 });
 
-btnSample.addEventListener('click', async () => {
+btnSample.addEventListener("click", async () => {
   const res = await fetch(sampleWavUrl);
   if (res.ok) await runBuffer((await decodeAudioFile(await res.arrayBuffer())).pcm);
 });
 
-fileInput.addEventListener('change', async () => {
+fileInput.addEventListener("change", async () => {
   const file = fileInput.files?.[0];
-  fileInput.value = '';
+  fileInput.value = "";
   if (file) await runBuffer((await decodeAudioFile(file)).pcm);
 });
 
