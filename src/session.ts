@@ -108,6 +108,32 @@ function rms(pcm: Float32Array): number {
   return Math.sqrt(s / pcm.length);
 }
 
+/** 3rd-highest 20 ms-block RMS (zero-alloc): ignores 20-40 ms clicks and is invariant to leading silence. */
+function speechPeakRms(pcm: Float32Array): number {
+  const nBlocks = Math.floor(pcm.length / 320);
+  if (nBlocks < 3) return rms(pcm);
+  let b1 = 0;
+  let b2 = 0;
+  let b3 = 0;
+  for (let c = 0; c < nBlocks; c++) {
+    let s = 0;
+    const base = c * 320;
+    for (let i = 0; i < 320; i++) s += pcm[base + i] * pcm[base + i];
+    const r = Math.sqrt(s / 320);
+    if (r >= b1) {
+      b3 = b2;
+      b2 = b1;
+      b1 = r;
+    } else if (r >= b2) {
+      b3 = b2;
+      b2 = r;
+    } else if (r > b3) {
+      b3 = r;
+    }
+  }
+  return b3;
+}
+
 function joinText(segments: readonly string[], extra = ""): string {
   const parts = extra ? [...segments, extra] : segments;
   return parts
@@ -309,7 +335,9 @@ export class TranscriptionSession implements RecognitionSession {
     const slice = this.pcmBuf.subarray(0, this.pcmLen);
     const windowAudioMs = (this.pcmLen / STT_SAMPLE_RATE) * 1000;
 
-    if (!isFinal && this.activeCommittedIds.length === 0 && rms(slice) < this.config.silenceRmsThreshold * 0.5) {
+    if (!isFinal && this.activeCommittedIds.length === 0 && speechPeakRms(slice) < this.config.silenceRmsThreshold * 0.2) {
+      const maxWinSamples = Math.round((STT_SAMPLE_RATE * this.config.maxWindowMs) / 1000);
+      if (this.pcmLen >= maxWinSamples) this.trimTailKeepContext(false, false);
       return this.buildUpdate("", false);
     }
 
@@ -385,54 +413,74 @@ export class TranscriptionSession implements RecognitionSession {
     return this.buildUpdate(pendingText, false);
   }
 
+  private trimTailKeepContext(archiveActive: boolean, countTrim = true): void {
+    if (archiveActive && this.activeCommittedIds.length > 0) {
+      const text = this.engine.tokenizer.decode(this.activeCommittedIds).trim();
+      if (text) this.archivedSegments.push(text);
+    }
+    const keep = Math.min(Math.max(0, this.pcmLen - 1600), Math.round((STT_SAMPLE_RATE * this.config.keepContextMs) / 1000));
+    const drop = this.pcmLen - keep;
+    if (drop <= 0) return;
+    this.pcmBuf.copyWithin(0, drop, this.pcmLen);
+    this.pcmLen -= drop;
+    this.windowOriginSamples += drop;
+    if (archiveActive) {
+      this.activeCommittedIds = [];
+      this.activeCommittedFrames = [];
+    }
+    this.passHistory = [];
+    if (countTrim) this.m.trimCount++;
+  }
+
   private performStreamAttTrim(tEnc: number): void {
     if (this.activeCommittedIds.length === 0) {
-      const drop = Math.floor(this.pcmLen / 2);
-      this.pcmBuf.copyWithin(0, drop, this.pcmLen);
-      this.pcmLen -= drop;
-      this.windowOriginSamples += drop;
-      this.passHistory = [];
-      this.m.trimCount++;
+      this.trimTailKeepContext(false);
       return;
     }
 
     const commSpans = this.engine.tokenizer.splitWordSpans(this.activeCommittedIds, this.activeCommittedFrames);
     const maxCutFr = Math.max(10, tEnc - Math.round(this.config.keepContextMs / 80));
 
-    let bestW = -1;
-    let bestScore = -1e9;
-    for (let w = 0; w < commSpans.length - 1; w++) {
-      const endFr = commSpans[w].endFrame;
-      const nextStartFr = commSpans[w + 1].startFrame;
-      if (endFr < 20 || nextStartFr > maxCutFr) continue;
-      const gapFr = Math.max(0, nextStartFr - endFr);
-      const punctBonus = /[.!?]$/.test(commSpans[w].text) ? 8.0 : /[,;:]$/.test(commSpans[w].text) ? 2.0 : 0.0;
-      const score = gapFr + punctBonus + (endFr / maxCutFr) * 2.0;
-      if (score > bestScore) {
-        bestScore = score;
-        bestW = w;
+    if (commSpans.length >= 2) {
+      let bestW = -1;
+      let bestScore = -1e9;
+      for (let w = 0; w < commSpans.length - 1; w++) {
+        const endFr = commSpans[w].endFrame;
+        const nextStartFr = commSpans[w + 1].startFrame;
+        if (endFr < 20 || nextStartFr > maxCutFr) continue;
+        const gapFr = Math.max(0, nextStartFr - endFr);
+        const punctBonus = /[.!?]$/.test(commSpans[w].text) ? 8.0 : /[,;:]$/.test(commSpans[w].text) ? 2.0 : 0.0;
+        const score = gapFr + punctBonus + (endFr / maxCutFr) * 2.0;
+        if (score > bestScore) {
+          bestScore = score;
+          bestW = w;
+        }
+      }
+      if (bestW === -1) bestW = Math.floor((commSpans.length - 1) / 2);
+
+      const endFr = commSpans[bestW].endFrame;
+      const nextStartFr = commSpans[bestW + 1].startFrame;
+      const cutFr = Math.max(1, Math.min(nextStartFr - 1, Math.round(0.5 * (endFr + nextStartFr))));
+      const cutSamples = Math.min(this.pcmLen - 1600, Math.round(cutFr * 0.08 * STT_SAMPLE_RATE));
+      if (cutSamples > 0) {
+        const cutTokIdx = commSpans[bestW].endIdx;
+        const droppedText = this.engine.tokenizer.decode(this.activeCommittedIds.slice(0, cutTokIdx)).trim();
+        if (droppedText) this.archivedSegments.push(droppedText);
+
+        this.pcmBuf.copyWithin(0, cutSamples, this.pcmLen);
+        this.pcmLen -= cutSamples;
+        this.windowOriginSamples += cutSamples;
+        this.activeCommittedIds = this.activeCommittedIds.slice(cutTokIdx);
+        this.activeCommittedFrames = this.activeCommittedFrames.slice(cutTokIdx).map((f) => Math.max(0, f - cutFr));
+        this.passHistory = [{ windowAudioMs: (this.pcmLen / STT_SAMPLE_RATE) * 1000, ids: this.activeCommittedIds.slice() }];
+        this.m.trimCount++;
+        return;
       }
     }
-    if (bestW === -1 && commSpans.length >= 2) bestW = Math.floor(commSpans.length / 2);
-    if (bestW < 0) return;
 
-    const cutTokIdx = commSpans[bestW].endIdx;
-    const droppedText = this.engine.tokenizer.decode(this.activeCommittedIds.slice(0, cutTokIdx)).trim();
-    if (droppedText) this.archivedSegments.push(droppedText);
-
-    const endFr = commSpans[bestW].endFrame;
-    const nextStartFr = commSpans[bestW + 1].startFrame;
-    const cutFr = Math.max(1, Math.min(nextStartFr - 1, Math.round(0.5 * (endFr + nextStartFr))));
-    const cutSamples = Math.min(this.pcmLen - 1600, Math.round(cutFr * 0.08 * STT_SAMPLE_RATE));
-    if (cutSamples <= 0) return;
-
-    this.pcmBuf.copyWithin(0, cutSamples, this.pcmLen);
-    this.pcmLen -= cutSamples;
-    this.windowOriginSamples += cutSamples;
-    this.activeCommittedIds = this.activeCommittedIds.slice(cutTokIdx);
-    this.activeCommittedFrames = this.activeCommittedFrames.slice(cutTokIdx).map((f) => Math.max(0, f - cutFr));
-    this.passHistory = [{ windowAudioMs: (this.pcmLen / STT_SAMPLE_RATE) * 1000, ids: this.activeCommittedIds.slice() }];
-    this.m.trimCount++;
+    if ((commSpans.length === 1 && commSpans[0].endFrame <= maxCutFr) || commSpans.length === 0 || this.pcmLen >= this.pcmBuf.length) {
+      this.trimTailKeepContext(true);
+    }
   }
 
   private recordPass(

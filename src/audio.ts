@@ -221,6 +221,8 @@ function releaseAudioSessionForCapture(): void {
   }
 }
 
+const needsResume = (ctx: AudioContext): boolean => ctx.state !== "running" && ctx.state !== "closed";
+
 const registeredWorkletContexts = new WeakSet<AudioContext>();
 const pendingWorkletLoads = new WeakMap<AudioContext, Promise<void>>();
 
@@ -321,7 +323,7 @@ export class Microphone implements AsyncIterable<Float32Array> {
   /** Resume a suspended or interrupted `AudioContext` (call inside a user gesture if iOS requires one). */
   async resume(): Promise<void> {
     const ctx = this.state?.ctx;
-    if (ctx && ctx.state !== "running" && ctx.state !== "closed") await ctx.resume();
+    if (ctx && needsResume(ctx)) await ctx.resume();
   }
 
   async start(options: CaptureOptions = {}): Promise<{ nativeSampleRate: number }> {
@@ -360,7 +362,7 @@ export class Microphone implements AsyncIterable<Float32Array> {
         onVisibilityChange: null,
       };
       this.state = s;
-      if (ctx.state !== "running" && ctx.state !== "closed") void ctx.resume().catch(() => {});
+      if (needsResume(ctx)) void ctx.resume().catch(() => {});
 
       if (needsMic) {
         s.stream = await navigator.mediaDevices.getUserMedia({
@@ -370,7 +372,7 @@ export class Microphone implements AsyncIterable<Float32Array> {
         s.ownsStream = true;
       }
 
-      if (ctx.state === "suspended") await ctx.resume();
+      if (needsResume(ctx)) await ctx.resume();
       if (!ctx.audioWorklet) throw new Error("AudioWorklet is unavailable (requires a secure HTTPS context)");
       await ensureWorkletModule(ctx);
 
@@ -401,13 +403,13 @@ export class Microphone implements AsyncIterable<Float32Array> {
 
       if (typeof ctx.addEventListener === "function") {
         s.onStateChange = () => {
-          if (this.running && this.state === s && ctx.state === "suspended") void ctx.resume().catch(() => {});
+          if (this.running && this.state === s && needsResume(ctx)) void ctx.resume().catch(() => {});
         };
         ctx.addEventListener("statechange", s.onStateChange);
       }
       if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
         s.onVisibilityChange = () => {
-          if (this.running && this.state === s && document.visibilityState === "visible" && ctx.state !== "running" && ctx.state !== "closed") {
+          if (this.running && this.state === s && document.visibilityState === "visible" && needsResume(ctx)) {
             void ctx.resume().catch(() => {});
           }
         };

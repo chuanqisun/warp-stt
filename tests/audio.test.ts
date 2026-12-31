@@ -62,16 +62,16 @@ interface MockAudioContextHandle {
   addModuleCalls: string[];
   resumeCalls: number;
   closeCalls: number;
-  setState: (next: AudioContextState) => void;
+  setState: (next: AudioContextState | "interrupted") => void;
   stateChangeListenerCount: () => number;
 }
 
 function createMockAudioContext(
   events: string[],
-  options: { sampleRate?: number; initialState?: AudioContextState; failBlobUrl?: boolean; label?: string } = {},
+  options: { sampleRate?: number; initialState?: AudioContextState | "interrupted"; failBlobUrl?: boolean; label?: string } = {},
 ): MockAudioContextHandle {
   const label = options.label ?? "ctx";
-  let state: AudioContextState = options.initialState ?? "running";
+  let state: AudioContextState | "interrupted" = options.initialState ?? "running";
   const addModuleCalls: string[] = [];
   let resumeCalls = 0;
   let closeCalls = 0;
@@ -530,6 +530,9 @@ describe("Microphone (iOS audioSession, eigen composability & full-duplex)", () 
 
     shared.setState("suspended");
     expect(shared.resumeCalls).toBe(1);
+
+    shared.setState("interrupted");
+    expect(shared.resumeCalls).toBe(2);
 
     shared.setState("suspended");
     await mic.resume();

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { STT_SAMPLE_RATE } from "../src/audio.js";
 import { Transcriber } from "../src/engine.js";
-import { LATENCY_PRESETS, resolveSessionConfig } from "../src/session.js";
+import { LATENCY_PRESETS, TranscriptionSession, resolveSessionConfig } from "../src/session.js";
 import { WorkerTranscriber } from "../src/worker-client.js";
 import type { WorkerRequest, WorkerResponse } from "../src/worker.js";
 import { concatClips, loadLibriSpeechClips, wordEdits } from "./helpers.js";
@@ -124,6 +124,119 @@ describe("TranscriptionSession (Half-Duplex & Full-Duplex)", () => {
     expect(fin.stats.maxPassMs).toBeLessThan(120);
     expect(fin.stats.realtimeMisses).toBe(0);
     expect((m.edits / m.words) * 100).toBeLessThan(2.5);
+  });
+
+  it("Full-Duplex: streams quiet raw-mic speech despite leading silence, gates clicks/silence, and trims > 30s silence without stalling", () => {
+    // 1. Quiet raw iPhone-level speech (~0.002 RMS, e.g. echoCancellation: false) after 3 s of leading silence
+    const clip = clips[0];
+    let sumSq = 0;
+    for (let i = 0; i < clip.pcm.length; i++) sumSq += clip.pcm[i] * clip.pcm[i];
+    const scale = 0.002 / Math.sqrt(sumSq / clip.pcm.length);
+    const leadSamples = 3 * STT_SAMPLE_RATE;
+    const quiet = new Float32Array(leadSamples + clip.pcm.length);
+    for (let i = 0; i < clip.pcm.length; i++) quiet[leadSamples + i] = clip.pcm[i] * scale;
+
+    const quietSession = engine.createSession({ mode: "full-duplex", preset: "speed", language: "en" });
+    const chunk = Math.round(0.25 * STT_SAMPLE_RATE);
+    let liveUpdatesWithText = 0;
+    let liveCommittedDeltas = 0;
+    for (let off = 0; off < quiet.length; off += chunk) {
+      const u = quietSession.push(quiet.subarray(off, Math.min(quiet.length, off + chunk)));
+      if (!u) continue;
+      if (u.committed || u.pending) liveUpdatesWithText++;
+      if (u.committedDelta) liveCommittedDeltas++;
+    }
+    const quietFin = quietSession.finalize();
+    quietSession.dispose();
+
+    expect(liveUpdatesWithText).toBeGreaterThan(2);
+    expect(liveCommittedDeltas).toBeGreaterThan(0);
+    expect(wordEdits(clip.text, quietFin.committed).edits).toBeLessThanOrEqual(2);
+
+    // 2. Pure silence + 40 ms loud click stays gated (0 hallucinations) and sustains > 32 s without overflowing pcmBuf
+    const silentSession = engine.createSession({ mode: "full-duplex", preset: "speed", language: "en" });
+    const clickChunk = new Float32Array(chunk);
+    clickChunk.fill(0.5, 0, 640); // 40 ms transient click (2 x 20 ms blocks)
+    const zeroChunk = new Float32Array(chunk);
+
+    let lastSilent = silentSession.push(clickChunk);
+    expect(lastSilent?.text ?? "").toBe("");
+    for (let i = 0; i < 130; i++) {
+      // 32.5 s of silence (> 30 s pcmBuf capacity)
+      lastSilent = silentSession.push(zeroChunk);
+      expect(lastSilent?.text ?? "").toBe("");
+    }
+    expect(lastSilent?.stats.passes).toBe(0);
+    expect(lastSilent?.stats.activeWindowSec).toBeLessThanOrEqual(12.5);
+    silentSession.dispose();
+
+    // 3. 1-word real clip + long pause crossing maxWindowMs trims cleanly without stalling
+    const oneWordClip = clips[0].pcm.subarray(0, Math.round(1.2 * STT_SAMPLE_RATE));
+    const trimSession = engine.createSession({
+      mode: "full-duplex",
+      preset: "speed",
+      language: "en",
+      tuning: { maxWindowMs: 6_000, keepContextMs: 2_000 },
+    });
+    let prevText = "";
+    for (let off = 0; off < oneWordClip.length; off += chunk) {
+      const u = trimSession.push(oneWordClip.subarray(off, Math.min(oneWordClip.length, off + chunk)));
+      if (u?.committed) prevText = u.committed;
+    }
+    let lastTrim = null;
+    for (let i = 0; i < 56; i++) {
+      lastTrim = trimSession.push(zeroChunk);
+      if (lastTrim && prevText) expect(lastTrim.committed.startsWith(prevText)).toBe(true);
+      if (lastTrim?.committed) prevText = lastTrim.committed;
+    }
+    expect(lastTrim?.stats.trimCount).toBeGreaterThanOrEqual(1);
+    expect(lastTrim?.stats.activeWindowSec).toBeLessThanOrEqual(6.5);
+    const trimFin = trimSession.finalize();
+    expect(trimFin.committed.startsWith(prevText)).toBe(true);
+    trimSession.dispose();
+
+    // 4. Deterministic regression for commSpans.length === 2 with bestW === -1 (old Math.floor(2/2) -> commSpans[2].startFrame TypeError)
+    const twoWordIds: number[] = [];
+    for (let id = 10; id < 2000 && twoWordIds.length < 2; id++) {
+      const p = engine.tokenizer.pieces[id];
+      if (engine.tokenizer.types[id] === 0 && p && p.startsWith("▁") && /^[a-z]+$/i.test(p.slice(1))) twoWordIds.push(id);
+    }
+    let committedBoth = false;
+    const mockTwoWordEngine = {
+      tokenizer: engine.tokenizer,
+      transcribe(slice: Float32Array, opts?: { prefixIds?: readonly number[] }) {
+        const tEnc = Math.max(1, Math.floor(slice.length / 1280));
+        if (opts?.prefixIds && opts.prefixIds.length >= 2) committedBoth = true;
+        const ids = committedBoth ? (opts?.prefixIds?.slice() ?? []) : twoWordIds.slice();
+        return {
+          text: engine.tokenizer.decode(ids),
+          tokenIds: ids,
+          tokenFrames: ids.map((_, idx) => 4 + idx * 4), // frames 4 and 8 (< 20), forcing bestW === -1
+          ttftMs: 1,
+          decodeMs: 1,
+          totalMs: 2,
+          audioSec: slice.length / STT_SAMPLE_RATE,
+          xRealtime: 100,
+          tokensPerSec: 200,
+          encode: { encoderFrames: tEnc, melMs: 0.5, stemMs: 0.5, encMs: 0.5 },
+          beamSize: 5,
+        };
+      },
+    } as unknown as Transcriber;
+
+    const twoWordSession = new TranscriptionSession(mockTwoWordEngine, {
+      mode: "full-duplex",
+      preset: "speed",
+      tuning: { maxWindowMs: 6_000, keepContextMs: 2_000 },
+    });
+    const loudHop = new Float32Array(chunk).fill(0.05);
+    let lastTwo = null;
+    for (let i = 0; i < 60; i++) lastTwo = twoWordSession.push(loudHop);
+    const finTwo = twoWordSession.finalize();
+    expect(finTwo.committed).toBe(engine.tokenizer.decode(twoWordIds)); // zero crash, zero duplicate ghost text
+    expect(lastTwo?.stats.trimCount).toBeGreaterThanOrEqual(2);
+    expect(finTwo.stats.activeWindowSec).toBeLessThanOrEqual(6.5);
+    twoWordSession.dispose();
   });
 
   it("stream() consumes AsyncIterable & ReadableStream PCM chunks, yields updates, and finalizes + disposes cleanly", async () => {
