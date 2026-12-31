@@ -1,122 +1,129 @@
-/**
- * Dedicated Web Worker Host for Whistle WASM (`whistle-wasm/worker`).
- * Runs `WhistleEngine` (plus its nested SharedArrayBuffer thread pool when available)
- * and `StreamingSession` completely off the main browser UI thread.
- */
+// SPDX-License-Identifier: Apache-2.0
+// Dedicated Web Worker Host for `warp-stt` (`warp-stt/worker-host`).
+// Runs `SpeechEngine` (plus nested SharedArrayBuffer thread pool) and `TranscriptionSession` off the main thread.
 
-import { WhistleEngine } from './engine.js';
-import { StreamingSession } from './streaming.js';
-import type { StreamOptions, StreamUpdate, TokenEvent, TranscribeOptions, TranscribeResult } from './types.js';
+import { SpeechEngine } from './engine.js';
+import type { TranscriptionSession } from './session.js';
+import type {
+  EngineOptions,
+  ModelInfo,
+  ProgressEvent,
+  SessionOptions,
+  TokenEvent,
+  TranscribeOptions,
+  TranscribeResult,
+  TranscriptUpdate,
+} from './types.js';
+
+export type WorkerInitOptions = Omit<EngineOptions, 'loadWasm' | 'onProgress' | 'wasmBaseUrl'> & {
+  wasmBaseUrl?: string;
+};
 
 export type WorkerRequest =
-  | {
-      id: number;
-      type: 'init';
-      options: {
-        modelUrl?: string;
-        modelBytes?: Uint8Array;
-        wasmMtUrl?: string;
-        wasmStUrl?: string;
-        wasmBytes?: Uint8Array;
-        threads?: number;
-        englishVocabFilter?: 'none' | 'conservative';
-      };
-    }
+  | { id: number; type: 'init'; options: WorkerInitOptions }
   | { id: number; type: 'transcribe'; pcm: Float32Array; options?: Omit<TranscribeOptions, 'onToken'>; streamTokens?: boolean }
-  | { id: number; type: 'streamStart'; options?: Omit<StreamOptions, 'onUpdate'> }
-  | { id: number; type: 'streamPush'; pcm: Float32Array; forcePass?: boolean }
-  | { id: number; type: 'streamUpdateOptions'; options: Partial<Omit<StreamOptions, 'onUpdate'>> }
-  | { id: number; type: 'streamFinalize' }
+  | { id: number; type: 'sessionStart'; sessionId: number; options?: Omit<SessionOptions, 'onUpdate'> }
+  | { id: number; type: 'sessionPush'; sessionId: number; pcm: Float32Array; forcePass?: boolean }
+  | { id: number; type: 'sessionUpdate'; sessionId: number; options: Partial<Omit<SessionOptions, 'onUpdate'>> }
+  | { id: number; type: 'sessionFinalize'; sessionId: number }
+  | { id: number; type: 'sessionReset'; sessionId: number }
   | { id: number; type: 'dispose' };
+
+export type WorkerInitPayload = {
+  threads: number;
+  sharedMemory: boolean;
+  wasmByteLength: number;
+  initMs: number;
+  modelInfo: ModelInfo;
+};
 
 export type WorkerResponse =
   | { id: number; type: 'ok'; data?: unknown }
   | { id: number; type: 'error'; message: string }
-  | { id: number; type: 'progress'; phase: 'wasm' | 'model' | 'init'; loaded: number; total: number }
+  | { id: number; type: 'progress'; event: ProgressEvent }
   | { id: number; type: 'token'; event: TokenEvent };
 
-let engine: WhistleEngine | null = null;
-let session: StreamingSession | null = null;
+let engine: SpeechEngine | null = null;
+const sessions = new Map<number, TranscriptionSession>();
 
-function post(msg: WorkerResponse): void {
+const post = (msg: WorkerResponse): void => {
   (self as unknown as DedicatedWorkerGlobalScope).postMessage(msg);
-}
+};
 
 self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   const req = e.data;
   try {
     switch (req.type) {
       case 'init': {
+        sessions.clear();
         if (engine) {
           await engine.dispose();
           engine = null;
-          session = null;
         }
-        engine = await WhistleEngine.create({
+        engine = await SpeechEngine.create({
           ...req.options,
-          onProgress: (info) => post({ id: req.id, type: 'progress', ...info }),
+          onProgress: (event) => post({ id: req.id, type: 'progress', event }),
         });
-        post({
-          id: req.id,
-          type: 'ok',
-          data: {
-            threads: engine.threads,
-            sharedMemory: engine.sharedMemory,
-            wasmByteLength: engine.wasmByteLength,
-            totalMemBytes: engine.totalMemBytes,
-            loadMs: engine.loadMs,
-            modelFormat: engine.modelFormat,
-            decLayers: engine.decLayers,
-            engramCount: engine.engramCount,
-            vocabSize: engine.vocabSize,
-            modelByteLength: engine.modelByteLength,
-          },
-        });
+        const data: WorkerInitPayload = {
+          threads: engine.threads,
+          sharedMemory: engine.sharedMemory,
+          wasmByteLength: engine.wasmByteLength,
+          initMs: engine.initMs,
+          modelInfo: engine.modelInfo,
+        };
+        post({ id: req.id, type: 'ok', data });
         break;
       }
 
       case 'transcribe': {
-        if (!engine) throw new Error('Whistle worker not initialized');
+        if (!engine) throw new Error('warp-stt worker not initialized');
         const result: TranscribeResult = engine.transcribe(req.pcm, {
           ...req.options,
-          onToken: req.streamTokens
-            ? (ev) => post({ id: req.id, type: 'token', event: ev })
-            : undefined,
+          onToken: req.streamTokens ? (event) => post({ id: req.id, type: 'token', event }) : undefined,
         });
         post({ id: req.id, type: 'ok', data: result });
         break;
       }
 
-      case 'streamStart': {
-        if (!engine) throw new Error('Whistle worker not initialized');
-        session = new StreamingSession(engine, req.options ?? {});
-        post({ id: req.id, type: 'ok', data: session.currentConfig });
+      case 'sessionStart': {
+        if (!engine) throw new Error('warp-stt worker not initialized');
+        sessions.set(req.sessionId, engine.createSession(req.options ?? {}));
+        post({ id: req.id, type: 'ok' });
         break;
       }
 
-      case 'streamPush': {
-        if (!session) throw new Error('Streaming session not started');
-        const update: StreamUpdate | null = session.pushAudio(req.pcm, req.forcePass);
+      case 'sessionPush': {
+        const s = sessions.get(req.sessionId);
+        if (!s) throw new Error(`Session ${req.sessionId} not active`);
+        const update: TranscriptUpdate | null = s.push(req.pcm, req.forcePass);
         post({ id: req.id, type: 'ok', data: update });
         break;
       }
 
-      case 'streamUpdateOptions': {
-        if (!session) throw new Error('Streaming session not started');
-        session.updateOptions(req.options);
-        post({ id: req.id, type: 'ok', data: session.currentConfig });
+      case 'sessionUpdate': {
+        const s = sessions.get(req.sessionId);
+        if (!s) throw new Error(`Session ${req.sessionId} not active`);
+        s.updateOptions(req.options);
+        post({ id: req.id, type: 'ok' });
         break;
       }
 
-      case 'streamFinalize': {
-        if (!session) throw new Error('Streaming session not started');
-        const finalUpdate: StreamUpdate = session.finalize();
+      case 'sessionFinalize': {
+        const s = sessions.get(req.sessionId);
+        if (!s) throw new Error(`Session ${req.sessionId} not active`);
+        const finalUpdate: TranscriptUpdate = s.finalize();
         post({ id: req.id, type: 'ok', data: finalUpdate });
         break;
       }
 
+      case 'sessionReset': {
+        sessions.get(req.sessionId)?.reset();
+        post({ id: req.id, type: 'ok' });
+        break;
+      }
+
       case 'dispose': {
-        session = null;
+        sessions.clear();
         if (engine) {
           await engine.dispose();
           engine = null;
@@ -126,7 +133,6 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       }
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    post({ id: req.id, type: 'error', message });
+    post({ id: req.id, type: 'error', message: err instanceof Error ? err.message : String(err) });
   }
 };

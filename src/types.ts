@@ -1,121 +1,91 @@
-/**
- * Whistle WASM — Public Type Definitions
- * Pure-WABT Relaxed-SIMD English ASR Engine (Whole-Audio & SOTA Streaming)
- */
+// SPDX-License-Identifier: Apache-2.0
+// Core speech recognition types and constants for `warp-stt/engine` (zero DOM / Web Audio dependencies)
 
-/** Decoding strategy for both whole-audio and streaming passes. */
-export type DecodeMode = 'hybrid' | 'beam' | 'speculative' | 'greedy';
+export const SAMPLE_RATE = 16_000 as const;
 
-/** Calibrated streaming presets on the measured SimulAlign latency-quality Pareto frontier. */
+export const SUPPORTED_LANGUAGES = ['en', 'de', 'fr', 'es', 'it', 'nl', 'pl'] as const;
+export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
+
+/** Default CORS-enabled HuggingFace URL for multilingual Whistle weights (`16.92 MB`, 7 languages). */
+export const DEFAULT_MODEL_URL =
+  'https://huggingface.co/Cactus-Compute/whistle/resolve/main/whistle.cact';
+
+/** High-level transcription modes supported by `warp-stt`. */
+export type TranscriptionMode = 'batch' | 'half-duplex' | 'full-duplex';
+
+/** Streaming session modes (chunked audio input via `createSession()`). */
+export type StreamMode = 'half-duplex' | 'full-duplex';
+
+/** Calibrated latency-vs-quality presets for full-duplex streaming (`SimulAlign` Pareto frontier). */
 export type LatencyPreset = 'fast' | 'balanced' | 'accurate' | 'ultra';
 
-/** On-disk `.cact` model binary format (`multilingual-v1` or compact English-only `english-v2`). */
-export type ModelFormat = 'multilingual-v1' | 'english-v2';
-
-/** High-level model build variant selectable in apps and demos. */
-export type ModelVariant = 'english' | 'multilingual';
-
-/** Loaded model architecture and footprint summary. */
-export interface WhistleModelInfo {
-  /** Binary model format (`'english-v2'` or `'multilingual-v1'`). */
-  format: ModelFormat;
-  /** Number of active decoder layers (`8`). */
-  decLayers: number;
-  /** Number of active Engram memory sites (`2`). */
-  engramCount: number;
-  /** Active output vocabulary size (`6,684` English-only or `8,192` multilingual). */
-  vocabSize: number;
-  /** Raw `.cact` model byte size on disk/network. */
-  modelByteLength: number;
-  /** Total WebAssembly linear memory footprint in bytes. */
-  totalMemBytes: number;
-}
-
-/** Runtime WebAssembly & browser capability flags. */
 export interface RuntimeCapabilities {
-  /** Standard WebAssembly SIMD128 (`v128`). */
   simd: boolean;
-  /** WebAssembly Relaxed SIMD (`f32x4.relaxed_madd`, `i32x4.relaxed_dot_i8x16_i7x16_add_s`). */
   relaxedSimd: boolean;
-  /** SharedArrayBuffer + cross-origin isolation available for multi-threaded WASM workers. */
   sharedArrayBuffer: boolean;
-  /** Whether `globalThis.crossOriginIsolated` is true (browsers) or running in Node.js. */
   crossOriginIsolated: boolean;
-  /** Web Workers / worker_threads available. */
   workers: boolean;
-  /** Browser AudioWorklet microphone capture available. */
   audioWorklet: boolean;
-  /** Reported hardware CPU concurrency. */
   hardwareConcurrency: number;
-  /** Recommended thread count (`4` when MT supported, else `1`). */
   recommendedThreads: number;
 }
 
-/** Options when instantiating a `WhistleEngine` directly from raw WASM + `.cact` bytes. */
-export interface WhistleEngineOptions {
-  /** Number of WASM worker threads (`1` = single-threaded, `2..8` = shared-memory pool; default: auto `4` or `1`). */
-  threads?: number;
-  /**
-   * Optional English-only vocabulary filter mode:
-   * - `'none'` (default): full 8,192 BPE vocabulary (exact parity, 4.21% WER).
-   * - `'conservative'`: drops 46 non-ASCII diacritic pieces (8,146 kept, exact 4.21% WER).
-   */
-  englishVocabFilter?: 'none' | 'conservative';
+export interface ModelInfo {
+  decLayers: number;
+  engramCount: number;
+  vocabSize: number;
+  languages: readonly SupportedLanguage[];
+  modelByteLength: number;
+  totalMemBytes: number;
 }
 
-/** Options for URL-based factory `WhistleEngine.create(...)` or `WhistleWorkerClient.create(...)`. */
-export interface WhistleLoadOptions extends WhistleEngineOptions {
-  /**
-   * URL of the `.cact` model weights:
-   * - English-only compact build (`whistle-en.cact`, `14.56 MB`, `english-v2` — faster & lower EN WER)
-   * - Full multilingual build (`whistle.cact`, `16.92 MB`, `multilingual-v1` — 7 languages)
-   */
+export interface ProgressEvent {
+  phase: 'wasm' | 'model' | 'init';
+  loaded: number;
+  total: number;
+}
+
+export type BinaryLoader = (filename: string) => Promise<ArrayBuffer | Uint8Array>;
+
+export interface EngineOptions {
+  /** Number of WASM worker threads (`1` = single-threaded, `2..8` = shared-memory pool; default: auto). */
+  threads?: number;
+  /** URL of `.cact` model weights (defaults to HuggingFace `whistle.cact`). */
   modelUrl?: string;
-  /** Pre-loaded `.cact` model bytes (alternative to `modelUrl`). */
+  /** Pre-loaded `.cact` model bytes (bypasses `modelUrl` fetch). */
   modelBytes?: Uint8Array;
-  /** URL of the multi-threaded WASM binary (`whistle_mt.wasm`). */
+  /** Base URL or directory containing `warp_stt_{mt,st}.wasm` (defaults to package `../dist-wasm/`). */
+  wasmBaseUrl?: string | URL;
+  /** Explicit URL for multi-threaded WASM binary (`warp_stt_mt.wasm`). */
   wasmMtUrl?: string;
-  /** URL of the single-threaded fallback WASM binary (`whistle_st.wasm`). */
+  /** Explicit URL for single-threaded fallback WASM binary (`warp_stt_st.wasm`). */
   wasmStUrl?: string;
   /** Pre-loaded WASM bytes (overrides URL auto-selection). */
   wasmBytes?: Uint8Array;
-  /** Progress callback during asset fetch (`0..1`). */
-  onProgress?: (info: { phase: 'wasm' | 'model' | 'init'; loaded: number; total: number }) => void;
+  /** Custom WASM binary loader overriding default `fetch` / Node `fs` resolution. */
+  loadWasm?: BinaryLoader;
+  /** Progress callback during asset fetch and initialization. */
+  onProgress?: (event: ProgressEvent) => void;
 }
 
-/** Token-level streaming callback payload emitted during whole-audio decoding. */
 export interface TokenEvent {
-  /** SentencePiece token ID. */
   tokenId: number;
-  /** Decoded text piece for this token. */
   piece: string;
-  /** Full decoded text accumulated so far. */
   text: string;
-  /** Zero-based token index in the sequence. */
   index: number;
-  /** Elapsed time from `transcribe()` start in ms. */
   elapsedMs: number;
 }
 
-/** Word with cross-attention aligned timestamps (seconds, from calibrated `L4H4` head). */
-export interface WordTimestamp {
-  /** Surface word text. */
+export interface WordTiming {
   text: string;
-  /** Estimated acoustic start time in seconds (relative to clip/stream start). */
   startSec: number;
-  /** Estimated acoustic end time in seconds (relative to clip/stream start). */
   endSec: number;
-  /** Token start index (inclusive). */
   startTokenIndex: number;
-  /** Token end index (exclusive). */
   endTokenIndex: number;
 }
 
-/** Encoder timing breakdown. */
 export interface EncodeStats {
-  /** Mel spectrogram frames (`10 ms/frame`). */
   melFrames: number;
-  /** Conformer encoder frames (`80 ms/frame`). */
   encoderFrames: number;
   melMs: number;
   stemMs: number;
@@ -123,167 +93,140 @@ export interface EncodeStats {
   totalMs: number;
 }
 
-/** Options for whole-audio `transcribe(pcm, options)`. */
+/** Options for batch whole-audio `transcribe(pcm, options)`. */
 export interface TranscribeOptions {
-  /** Decode mode (default: `'hybrid'` — 4.21% WER at 259x RT on 4T). */
-  mode?: DecodeMode;
-  /** Language code (default: `'en'`). */
-  language?: string;
-  /** Beam width for `'hybrid'` (default: `4`) or `'beam'` (default: `5`). */
+  /** Language code (`'en' | 'de' | 'fr' | 'es' | 'it' | 'nl' | 'pl'`; default `'en'`). */
+  language?: SupportedLanguage | string;
+  /** Beam width (`1..5`; default `5`). */
   beamSize?: number;
-  /** Confidence threshold to stay in 2L->8L speculative mode during `'hybrid'` decoding (default: `0.80`). */
-  probThresh?: number;
-  /** Score gap margin to collapse beams back to speculative mode (default: `2.0`). */
-  collapseMargin?: number;
-  /** Consecutive confident steps before collapsing beams (default: `2`). */
-  collapseStreak?: number;
-  /** Draft lookahead tokens `K` for 2L->8L speculative decoding (default: `6`). */
-  speculativeK?: number;
-  /** Length normalization exponent `alpha` (default: `0.6`). */
+  /** Length normalization exponent `alpha` in `score / max(1, len)^alpha` (default `1.0`). */
   lengthAlpha?: number;
   /** Optional prefix token IDs to force-prefill before decoding. */
   prefixIds?: readonly number[];
-  /** Extract word-level timestamps from Layer-4 Head-4 cross-attention (default: `false`). */
+  /** Extract word timestamps from calibrated Layer-4 Head-4 cross-attention (default `false`). */
   timestamps?: boolean;
-  /** Apply Whistle's p99 RMS gain normalization (default: `true`). */
+  /** Apply Whistle p99 RMS gain normalization (default `true`). */
   applyGain?: boolean;
-  /** Streaming callback invoked as tokens are produced during decoding. */
+  /** Optional token callback emitted during decoding (single-window clips `<= 30 s`). */
   onToken?: (event: TokenEvent) => void;
 }
 
-/** Result of whole-audio transcription (`transcribe()`). */
+/** Result of batch whole-audio transcription (`transcribe()`). */
 export interface TranscribeResult {
-  /** Final decoded English transcript. */
   text: string;
-  /** Decoded SentencePiece token IDs. */
   tokenIds: number[];
-  /** Per-token aligned encoder frame indices (present when `timestamps: true`). */
   tokenFrames?: number[];
-  /** Word-level acoustic timestamps (present when `timestamps: true`). */
-  words?: WordTimestamp[];
-  /** Time to first token in milliseconds. */
+  words?: WordTiming[];
   ttftMs: number;
-  /** Decoder wall time in milliseconds. */
   decodeMs: number;
-  /** Total end-to-end wall time (encode + decode) in milliseconds. */
   totalMs: number;
-  /** Input audio duration in seconds. */
-  audioDurationSec: number;
-  /** Real-time speedup factor (`audioDurationSec * 1000 / totalMs`, higher is faster). */
-  realtimeFactor: number;
-  /** Effective decoder throughput in tokens/second. */
+  audioSec: number;
+  xRealtime: number;
   tokensPerSec: number;
-  /** Encoder timing breakdown. */
   encode: EncodeStats;
-  /** Decode mode used. */
-  mode: DecodeMode;
+  beamSize: number;
 }
 
-/** Configuration for `StreamingSession` (`SimulAlign` + `StreamAtt`). */
-export interface StreamOptions {
+/** Configuration for `createSession()` in `'full-duplex'` or `'half-duplex'` mode. */
+export interface SessionOptions {
   /**
-   * Calibrated preset on the SimulAlign Pareto frontier (default: `'balanced'`).
-   * Individual parameters below override preset defaults when specified.
+   * `'full-duplex'` (default): stream audio in, stream committed + pending text out live (`SimulAlign` + `StreamAtt`).
+   * `'half-duplex'`: stream audio in, front-load `StreamAtt` window passes silently with zero quality loss,
+   * hold all text until `finalize()`.
    */
+  mode?: StreamMode;
+  /** Calibrated latency preset for `'full-duplex'` mode (default `'balanced'`). */
   preset?: LatencyPreset;
-  /** Language code (default: `'en'`). */
-  language?: string;
-  /** Decode mode per streaming pass (default: `'hybrid'`). */
-  decodeMode?: DecodeMode;
-  /** Streaming hop cadence in milliseconds (default: `250`). */
+  /** Language code (default `'en'`). */
+  language?: SupportedLanguage | string;
+  /** Beam width per inference pass (`1..5`; default `5`). */
+  beamSize?: number;
+  /** Full-duplex inference hop cadence in ms (default `250`). */
   hopMs?: number;
-  /**
-   * `AlignAtt` acoustic right-context lag in milliseconds (`frames = round(commitLagMs / 80)`).
-   * Higher = better WER (more Conformer lookahead), lower = faster word commits.
-   */
+  /** Full-duplex `AlignAtt` acoustic right-context lag in ms. */
   commitLagMs?: number;
-  /**
-   * `StabilitySpan` hypothesis agreement duration in milliseconds.
-   * Candidate words must remain unchanged across passes separated by `>= stabilitySpanMs`.
-   * Set to `0` for pure `AlignAtt`.
-   */
+  /** Full-duplex `StabilitySpan` hypothesis agreement duration in ms (`0` = pure AlignAtt). */
   stabilitySpanMs?: number;
-  /** Number of trailing hypothesis words that require extra acoustic silence padding before commit. */
+  /** Full-duplex trailing-word guard count. */
   tailGuardWords?: number;
-  /** Extra acoustic silence frames (`80 ms/frame`) required on guarded trailing words. */
+  /** Full-duplex extra acoustic frames (`80 ms/frame`) required on guarded tail words. */
   tailPadFrames?: number;
-  /** Minimum utterance audio duration in ms before the very first commit (stabilizes mel norm). */
+  /** Full-duplex minimum audio duration in ms before the very first commit. */
   minStartMs?: number;
-  /**
-   * `StreamAtt` bounded-window ceiling in ms (default: `14000`).
-   * When active buffer reaches `maxWindowMs`, audio & tokens before an aligned word/sentence
-   * boundary are trimmed cleanly while preserving `keepContextMs` of active acoustic context.
-   */
+  /** Bounded-window ceiling in ms (default `14000` full-duplex, `24000` half-duplex). */
   maxWindowMs?: number;
-  /** Retained committed acoustic context after a `StreamAtt` trim in ms (default: `3500`). */
+  /** Retained acoustic + prefix context after `StreamAtt` trim in ms (default `3500` full-duplex, `4000` half-duplex). */
   keepContextMs?: number;
-  /**
-   * Optional conversational pause endpointing in ms (default: `0` = disabled during streaming;
-   * set e.g. `1800` to automatically reset silent buffer windows after trailing silence).
-   */
+  /** Optional conversational silence endpointing in ms (`0` = disabled). */
   endpointSilenceMs?: number;
-  /** RMS threshold below which a chunk counts as silence for endpointing (default: `0.008`). */
+  /** RMS threshold below which audio counts as silence (default `0.008`). */
   silenceRmsThreshold?: number;
-  /** Callback invoked on every processed streaming pass. */
-  onUpdate?: (update: StreamUpdate) => void;
+  /** Live update callback (invoked on passes in `'full-duplex'`, and only on `finalize()` in `'half-duplex'`). */
+  onUpdate?: (update: TranscriptUpdate) => void;
 }
 
-/** Live statistics for a `StreamingSession` update. */
-export interface StreamStats {
-  /** Number of inference passes executed so far. */
+export interface SessionStats {
   passes: number;
-  /** Duration of the latest inference pass in ms. */
+  frontloadedPasses: number;
+  frontloadedMs: number;
+  finalizeMs: number;
   lastPassMs: number;
-  /** Running mean pass duration in ms. */
   meanPassMs: number;
-  /** Peak pass duration in ms. */
   maxPassMs: number;
-  /** Current active encoder audio buffer length in seconds. */
   activeWindowSec: number;
-  /** Total audio ingested in this session in seconds. */
   totalAudioSec: number;
-  /** Number of `StreamAtt` attention-guided window trims performed. */
   trimCount: number;
-  /** Estimated CPU utilization (`totalComputeMs / totalAudioMs * 100`). */
   cpuPercent: number;
-  /** Number of passes that exceeded `hopMs`. */
   realtimeMisses: number;
 }
 
-/** Output emitted by `StreamingSession.pushAudio()` and `StreamingSession.finalize()`. */
-export interface StreamUpdate {
-  /** Permanently committed (strictly append-only, immutable) transcript so far. */
+export interface TranscriptUpdate {
+  mode: StreamMode;
+  /** Permanently committed (strictly append-only) transcript. */
   committed: string;
-  /** Newly committed text delta added on this update (empty string if none). */
+  /** Newly committed text delta added on this update. */
   committedDelta: string;
-  /** Live tentative text after `committed` (may refine as right-context arrives). */
+  /** Tentative live text after `committed` (always `''` in `'half-duplex'` and on `isFinal`). */
   pending: string;
-  /** Convenience concatenation of `committed` and `pending`. */
+  /** Combined transcript (`committed` + `pending`). */
   text: string;
-  /** Permanently committed words with absolute stream timestamps. */
-  committedWords: WordTimestamp[];
-  /** Whether this update is the final flush from `finalize()`. */
+  /** Committed words with absolute stream timestamps. */
+  words: WordTiming[];
+  /** `true` on the final flush returned by `finalize()`. */
   isFinal: boolean;
-  /** Live streaming telemetry. */
-  stats: StreamStats;
+  stats: SessionStats;
 }
 
-/** High-level async interface shared by both main-thread `WhistleEngine` wrappers and `WhistleWorkerClient`. */
-export interface WhistleTranscriber {
-  readonly ready: boolean;
+/**
+ * Common session handle returned symmetrically by both `SpeechEngine.createSession()`
+ * and `WorkerClient.createSession()`.
+ */
+export interface RecognitionSession {
+  readonly mode: StreamMode;
+  /** Feed a 16 kHz mono Float32 PCM chunk. Returns live update in `'full-duplex'`, or `null` in `'half-duplex'`. */
+  push(pcmChunk: Float32Array, forcePass?: boolean): TranscriptUpdate | null | Promise<TranscriptUpdate | null>;
+  /** Update language or latency tuning options mid-stream. */
+  updateOptions(options: Partial<SessionOptions>): void | Promise<void>;
+  /** Signal end of audio input, flush remaining audio, and return the final transcript. */
+  finalize(): TranscriptUpdate | Promise<TranscriptUpdate>;
+  /** Reset session state for reuse. */
+  reset(): void | Promise<void>;
+}
+
+/**
+ * Common speech recognition interface implemented symmetrically by both `SpeechEngine`
+ * (in-process / Node / main thread) and `WorkerClient` (dedicated Web Worker).
+ */
+export interface SpeechRecognizer {
   readonly threads: number;
+  readonly sharedMemory: boolean;
   readonly wasmByteLength: number;
-  readonly loadMs: number;
-  readonly modelFormat: ModelFormat;
-  readonly decLayers: number;
-  readonly engramCount: number;
-  readonly vocabSize: number;
-  readonly modelByteLength: number;
-  readonly modelInfo: WhistleModelInfo;
-  transcribe(pcm: Float32Array, options?: TranscribeOptions): Promise<TranscribeResult>;
-  startStream(options?: StreamOptions): Promise<void>;
-  pushStreamAudio(pcmChunk: Float32Array): Promise<StreamUpdate | null>;
-  updateStreamOptions(options: Partial<StreamOptions>): Promise<void>;
-  finalizeStream(): Promise<StreamUpdate>;
+  readonly initMs: number;
+  readonly sampleRate: typeof SAMPLE_RATE;
+  readonly modelInfo: ModelInfo;
+  /** Batch mode: full 16 kHz mono Float32 PCM (any length) -> complete transcript. */
+  transcribe(pcm: Float32Array, options?: TranscribeOptions): TranscribeResult | Promise<TranscribeResult>;
+  /** Streaming modes: `'half-duplex'` (front-load, hold text) or `'full-duplex'` (live streaming text). */
+  createSession(options?: SessionOptions): RecognitionSession;
   dispose(): Promise<void>;
 }

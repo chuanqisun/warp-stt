@@ -11,9 +11,12 @@
     "skipLibCheck": true,
     "noEmit": true,
     "paths": {
-      "whistle-wasm": ["../src/index.ts"],
-      "whistle-wasm/wasm/*": ["../dist-wasm/*"],
-      "whistle-wasm/*": ["../src/*"]
+      "warp-stt": ["../src/index.ts"],
+      "warp-stt/engine": ["../src/engine-entry.ts"],
+      "warp-stt/audio": ["../src/audio.ts"],
+      "warp-stt/worker": ["../src/worker-client.ts"],
+      "warp-stt/worker-host": ["../src/worker.ts"],
+      "warp-stt/wasm/*": ["../dist-wasm/*"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts"]

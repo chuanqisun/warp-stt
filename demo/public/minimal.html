@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Warp STT — Minimal Single-HTML Example (esm.sh)</title>
+  </head>
+  <body>
+    <h1>Warp STT — Minimal esm.sh Example</h1>
+    <p>Zero build step: imports <code>warp-stt</code> directly from <code>esm.sh</code> and downloads Whistle weights from HuggingFace.</p>
+
+    <div>
+      <label><input type="radio" name="mode" value="full-duplex" checked /> Full-Duplex</label>
+      <label><input type="radio" name="mode" value="half-duplex" /> Half-Duplex</label>
+      <label><input type="radio" name="mode" value="batch" /> Batch</label>
+    </div>
+    <br />
+    <button id="toggle" disabled>Loading model...</button>
+    <p><span id="committed"></span> <em id="pending"></em></p>
+
+    <script type="module">
+      // Import directly from esm.sh in any browser page (no build step required):
+      import { SpeechEngine, MicrophoneCapture, AudioRecorder } from 'https://esm.sh/warp-stt';
+
+      const btn = document.getElementById('toggle');
+      const committed = document.getElementById('committed');
+      const pending = document.getElementById('pending');
+      const getMode = () => document.querySelector('input[name="mode"]:checked').value;
+
+      const engine = await SpeechEngine.create({
+        onProgress: ({ phase, loaded, total }) => {
+          btn.textContent = total
+            ? `Loading ${phase} (${Math.round((loaded / total) * 100)}%)...`
+            : `Initializing ${phase}...`;
+        },
+      });
+      btn.textContent = 'Start Mic';
+      btn.disabled = false;
+
+      let mic = null;
+      let recorder = null;
+      let session = null;
+
+      btn.addEventListener('click', async () => {
+        if (mic || recorder) {
+          btn.disabled = true;
+          if (recorder) {
+            const { pcm } = await recorder.stop();
+            recorder = null;
+            const res = engine.transcribe(pcm, { language: 'en' });
+            committed.textContent = res.text;
+            pending.textContent = '';
+          } else {
+            await mic.stop();
+            mic = null;
+            const fin = session.finalize();
+            session = null;
+            committed.textContent = fin.committed;
+            pending.textContent = '';
+          }
+          btn.textContent = 'Start Mic';
+          btn.disabled = false;
+          return;
+        }
+
+        committed.textContent = '';
+        pending.textContent = '';
+        const mode = getMode();
+
+        if (mode === 'batch') {
+          recorder = new AudioRecorder();
+          await recorder.start();
+        } else {
+          session = engine.createSession({
+            mode,
+            language: 'en',
+            onUpdate: (u) => {
+              committed.textContent = u.committed;
+              pending.textContent = u.pending;
+            },
+          });
+          mic = new MicrophoneCapture();
+          await mic.start({ onChunk: (pcm16k) => session?.push(pcm16k) });
+        }
+        btn.textContent = 'Stop';
+      });
+    </script>
+  </body>
+</html>

@@ -15,17 +15,15 @@ export default defineConfig({
   assetsInclude: ['**/*.cact', '**/*.wasm', '**/*.wav'],
   resolve: {
     alias: [
-      { find: /^whistle-wasm\/worker(\?.*)?$/, replacement: `${resolve(ROOT, 'src/worker.ts')}$1` },
-      { find: /^whistle-wasm\/engine$/, replacement: resolve(ROOT, 'src/engine-entry.ts') },
-      { find: /^whistle-wasm\/streaming$/, replacement: resolve(ROOT, 'src/streaming.ts') },
-      { find: /^whistle-wasm\/audio$/, replacement: resolve(ROOT, 'src/audio-capture.ts') },
-      { find: /^whistle-wasm\/wasm\/(.*)$/, replacement: `${resolve(ROOT, 'dist-wasm')}/$1` },
-      { find: /^whistle-wasm$/, replacement: resolve(ROOT, 'src/index.ts') },
+      { find: /^warp-stt\/worker-host(\?.*)?$/, replacement: `${resolve(ROOT, 'src/worker.ts')}$1` },
+      { find: /^warp-stt\/worker$/, replacement: resolve(ROOT, 'src/worker-client.ts') },
+      { find: /^warp-stt\/engine$/, replacement: resolve(ROOT, 'src/engine-entry.ts') },
+      { find: /^warp-stt\/audio$/, replacement: resolve(ROOT, 'src/audio.ts') },
+      { find: /^warp-stt\/wasm\/(.*)$/, replacement: `${resolve(ROOT, 'dist-wasm')}/$1` },
+      { find: /^warp-stt$/, replacement: resolve(ROOT, 'src/index.ts') },
     ],
   },
-  worker: {
-    format: 'es',
-  },
+  worker: { format: 'es' },
   build: {
     outDir: resolve(__dirname, 'dist'),
     emptyOutDir: true,
@@ -34,9 +32,7 @@ export default defineConfig({
   server: {
     port: 5173,
     headers: COOP_COEP_HEADERS,
-    fs: {
-      allow: [ROOT],
-    },
+    fs: { allow: [ROOT] },
   },
   preview: {
     port: 4173,

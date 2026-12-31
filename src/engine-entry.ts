@@ -1,11 +1,47 @@
-/**
- * `whistle-wasm/engine` — Zero-DOM Core WASM ASR Engine & Streaming Session.
- * Safe to import in Node.js, Bun, Deno, Web Workers, and Browsers.
- */
+// SPDX-License-Identifier: Apache-2.0
+// Subpath entry `warp-stt/engine`: Pure WebAssembly Relaxed-SIMD Speech Recognition (zero DOM / Web Audio).
 
-export * from './types.js';
-export * from './capabilities.js';
-export * from './audio-utils.js';
-export * from './cact-loader.js';
-export { WhistleEngine, MAX_T_ENC, MAX_SEQ } from './engine.js';
-export { StreamingSession, LATENCY_PRESETS, resolveStreamConfig, type ResolvedStreamConfig } from './streaming.js';
+export {
+  DEFAULT_MODEL_URL,
+  SAMPLE_RATE,
+  SUPPORTED_LANGUAGES,
+  type BinaryLoader,
+  type EncodeStats,
+  type EngineOptions,
+  type LatencyPreset,
+  type ModelInfo,
+  type ProgressEvent,
+  type RecognitionSession,
+  type RuntimeCapabilities,
+  type SessionOptions,
+  type SessionStats,
+  type SpeechRecognizer,
+  type StreamMode,
+  type SupportedLanguage,
+  type TokenEvent,
+  type TranscribeOptions,
+  type TranscribeResult,
+  type TranscriptionMode,
+  type TranscriptUpdate,
+  type WordTiming,
+} from './types.js';
+
+export { detectCapabilities, isNodeRuntime } from './capabilities.js';
+export {
+  CACT_MAGIC,
+  MAX_SEQ,
+  MAX_T_ENC,
+  TEXT_VOCAB_SIZE,
+  Tokenizer,
+  parseCactModel,
+  type CactTensorRecord,
+  type ParsedCactModel,
+  type WordSpan,
+} from './cact.js';
+export { SpeechEngine, computeWhistleGain } from './engine.js';
+export {
+  LATENCY_PRESETS,
+  TranscriptionSession,
+  resolveSessionConfig,
+  type ResolvedSessionConfig,
+} from './session.js';

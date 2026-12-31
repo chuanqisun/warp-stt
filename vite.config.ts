@@ -6,19 +6,20 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: true,
     emptyOutDir: true,
+    assetsInlineLimit: 0,
     lib: {
       entry: {
         index: resolve(__dirname, 'src/index.ts'),
-        'engine-entry': resolve(__dirname, 'src/engine-entry.ts'),
-        streaming: resolve(__dirname, 'src/streaming.ts'),
+        engine: resolve(__dirname, 'src/engine-entry.ts'),
+        audio: resolve(__dirname, 'src/audio.ts'),
+        'worker-client': resolve(__dirname, 'src/worker-client.ts'),
         worker: resolve(__dirname, 'src/worker.ts'),
-        'audio-capture': resolve(__dirname, 'src/audio-capture.ts'),
       },
       formats: ['es'],
       fileName: (_format, entryName) => `${entryName}.js`,
     },
     rollupOptions: {
-      external: ['node:worker_threads', 'node:fs', 'node:path', 'node:url'],
+      external: ['node:worker_threads', 'node:fs/promises', 'node:fs', 'node:path', 'node:url'],
     },
   },
 });

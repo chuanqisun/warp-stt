@@ -1,125 +1,117 @@
-# whistle-wasm
+# warp-stt
 
-Pure handwritten WebAssembly (**WAT via WABT**, zero C/Rust) Relaxed-SIMD browser & Node.js engine for Cactus Compute's **Whistle** ASR model — shipping **both** a compact **English-Only build (`whistle-en.cact`, `14.56 MB`)** that is smaller, faster, and strictly lower WER across diverse English speech, and full **Multilingual support (`whistle.cact`, `16.92 MB`, 7 languages)**, for both **whole-audio transcription** and **state-of-the-art live streaming** (`SimulAlign` + `StreamAtt`).
+Faster-than-light speech recognition for the web — pure handwritten WebAssembly (**WAT via WABT**, zero C/Rust) Relaxed-SIMD engine for Cactus Compute's multilingual **Whistle** ASR (`16.92 MB`, **7 languages**: `en, de, fr, es, it, nl, pl`), supporting **Batch**, **Half-Duplex**, and **Full-Duplex** modes with decoupled audio capture and zero-config `esm.sh` browser support.
 
-## Dual Model Builds (Blind 280-Clip 7-Domain English Suite, 5,370 Words)
+## Three Modes, One Tiny Engine
 
-Both `.cact` formats are auto-detected by `WhistleEngine` and `WhistleWorkerClient`:
+| Mode | Input → Output | Behavior |
+|---|---|---|
+| **Batch** (`transcribe`) | Full audio → full text | Direct 5-beam pass (`<= 30 s`) or automatic `StreamAtt` windowing (`> 30 s`, zero truncation). |
+| **Half-Duplex** (`mode: 'half-duplex'`) | Stream audio in → hold text → finalize | Front-loads `StreamAtt` window passes silently while audio arrives with **0.00% quality loss** (`100%` bit-exact Batch parity `<= 24 s`, `6.5×` faster `finalize()` on 95s dictation). |
+| **Full-Duplex** (`mode: 'full-duplex'`) | Stream audio in → stream text out live | `SimulAlign` (`AlignAtt` + `StabilitySpan` + `TailGuard`) + `StreamAtt` bounded-window streaming via Whistle's calibrated `L4H4` alignment head. |
 
-| Metric | Multilingual (`whistle.cact`, `lang=en`) | **English-Only (`whistle-en.cact`, `english-v2`)** | Delta |
+## Benchmark Summary
+
+Reference machine: AMD Ryzen AI 9 HX PRO 370 (Linux, Node.js v26.7.0, WABT 1.0.42). See [docs/ARCHITECTURE_DECISIONS.md](./docs/ARCHITECTURE_DECISIONS.md) for the complete architecture decision record and [docs/API.md](./docs/API.md) for the full API reference.
+
+| Metric | Official `cactus.wasm` (`1T`, 5-Beam) | **`warp-stt` 1T ST (5-Beam)** | **`warp-stt` 4T MT (5-Beam)** |
 |---|---:|---:|---:|
-| **Model Size (raw / brotli-6)** | `16.92 MB` / `15.86 MB` | **`14.56 MB` / `13.61 MB`** | **`-14.0%` / `-14.2%`** |
-| **WASM Runtime (`MT` / `ST`)** | `33.9 KB` (`9.2 KB` br) / `33.8 KB` (`9.1 KB` br) | **`33.9 KB` / `33.8 KB`** (`40.7×` smaller than `cactus.wasm`) | Identical binary |
-| **WASM Linear RAM** | `145.2 MB` | **`141.9 MB`** | **`-3.3 MB`** |
-| **Vocabulary / Engrams** | `8,192` tokens · `L3[0..3], L7[0..3]` | **`6,684` EN tokens · `L3[0,2], L7[0,1,2]`** | `-18.4%` LM / `-37.5%` Engram |
-| **7-Domain Blind TEST WER (`4T Hybrid-B4`)** | `20.07%` (`1,078/5,370`) | **`19.94%` (`1,071/5,370`)** | **`-0.13%` (`-7` errors)** |
-| **4T Hybrid-B4 Speed / Decoder** | `256.7× RT` (`1,883 tok/s`) | **`255.6× RT` (`1,934 tok/s`)** | **`+2.7%` faster decoder** |
-| **4T Speculative (`2L→8L`)** | `21.40%` @ `304.4× RT` (`2,721 tok/s`) | **`21.40%` @ `306.7× RT` (`2,841 tok/s`)** | **Exact tie, `+4.4%` decoder** |
-| **4T Greedy (`8L`)** | `21.40%` @ `295.1× RT` (`2,554 tok/s`) | **`21.40%` @ `302.3× RT` (`2,725 tok/s`)** | **Exact tie, `+6.7%` decoder** |
-| **1T ST Fallback (`Hybrid-B4`)** | `20.07%` @ `116.4× RT` (`1,102 tok/s`) | **`19.94%` @ `118.8× RT` (`1,149 tok/s`)** | **`+4.3%` decoder / `+2.1%` RT** |
-| **95s Continuous Stream (`StreamAtt`)** | `0.40%` (`1/251`), `14` trims, `28.0 ms` mean | **`0.40%` (`1/251`), `14` trims, `28.3 ms` mean** | Matches offline oracle (`0.40%`) |
-
-> **7-Domain Breakdown (`4T Hybrid-B4`, 40 blind clips/domain):** English-Only beats or ties Multilingual on 5 of 7 domains — Earnings-22 (`12.30%` vs `12.73%`), People's Speech Clean (`23.06%` vs `23.61%`), People's Speech Dirty (`22.52%` vs `22.84%`), UK/Irish English Dialects (`40.67%` vs `41.03%`), and LibriSpeech Other (`11.67%` tie) — while preserving all 8 Conformer encoder layers, all 8 decoder layers, and exact `L4H4` cross-attention alignment.
-
-## Highlights
-
-- **Tiny Pure-WABT V3 Runtime (`33.9 KB` raw / `9.2 KB` brotli):** Handwritten Relaxed-SIMD WAT compiled with WABT (`whistle_mt.wasm` multi-threaded + `whistle_st.wasm` single-threaded fallback without `SharedArrayBuffer`), featuring packed sub-table Engrams, head-major contiguous `CK/CV` cross-attention layouts, 2×-unrolled `Q·K` dot products, and parallel `mHC` (`J >= 4`) + `HadaMLP` (`J >= 2`).
-- **Bit-Exact English-Only Exporter (`npm run export:en`):** `scripts/export_en_model.py` produces `models/whistle-en.cact` directly from `baseline/whistle.cact` via bit-exact byte slicing (zero re-quantization drift), pruning `1,508` non-English/JSON/tool tokens and redundant multilingual Engram hash-table duplicates (`L3[0,2]`, `L7[0,1,2]`).
-- **SOTA Streaming (`SimulAlign` + `StreamAtt`):**
-  - Uses Whistle's calibrated **Layer-4 Head-4 (`L4H4`)** monotonic cross-attention alignment head ($R^2 = 0.985$, `100.0%` monotonic, `77.3%` peak) for zero-overhead `AlignAtt` acoustic right-context gating, word timestamps, and `StreamAtt` attention-guided bounded-window trimming.
-  - Smooth latency-vs-quality presets (`fast` ~590 ms lag, `balanced` ~948 ms, `accurate` ~1,214 ms, `ultra` ~1,460 ms) + continuous live parameter tuning (`commitLagMs`, `stabilitySpanMs`, `hopMs`, `maxWindowMs`).
+| **WASM Runtime (raw / brotli-11)** | `1,376.4 KB` / `368.7 KB` | **`32.2 KB` / `8.6 KB`** (`42.7×` smaller) | **`32.3 KB` / `8.7 KB`** (`42.6×` smaller) |
+| **Model Weights (raw / brotli-6)** | `16.92 MB` / `15.86 MB` | `16.92 MB` / `15.86 MB` | `16.92 MB` / `15.86 MB` |
+| **7-Domain Blind TEST (`5,370` w)** | `18.83%` (`1,011`) @ `11.5× RT` | **`18.96%` (`1,018`)** @ **`86× RT`** | **`18.96%` (`1,018`)** @ **`180× RT`** |
+| **LibriSpeech-24 (`475` w)** | `4.21%` (`20/475`) @ `11.5× RT` | **`3.58%` (`17/475`)** @ **`77× RT`** | **`3.58%` (`17/475`)** @ **`162× RT`** |
+| **95s Full-Duplex (`251` w)** | — (`526 / 1,580 ms`, `21` misses) | **`0.80%` (`2/251`)**, `74 / 124 ms` (`0` misses) | **`0.80%` (`2/251`)**, **`29 / 46 ms`** (`11.7%` CPU, `0` misses) |
 
 ## Quick Start
 
-### Node.js / Worker (`whistle-wasm/engine`)
+### Single-HTML Zero-Build (`esm.sh`)
 
-```ts
-import { readFileSync } from 'node:fs';
-import { WhistleEngine, StreamingSession } from 'whistle-wasm/engine';
+See [demo/public/minimal.html](./demo/public/minimal.html) for a complete runnable single-file example:
 
-const wasm = new Uint8Array(readFileSync('node_modules/whistle-wasm/dist-wasm/whistle_mt.wasm'));
-// Load either compact English-Only ('models/whistle-en.cact', 14.56 MB)
-// or full Multilingual ('baseline/whistle.cact', 16.92 MB) — auto-detected!
-const model = new Uint8Array(readFileSync('models/whistle-en.cact'));
+```html
+<script type="module">
+  import { SpeechEngine, MicrophoneCapture } from 'https://esm.sh/warp-stt';
 
-const engine = new WhistleEngine(wasm, model, { threads: 4 });
-await engine.startWorkers();
-console.log(engine.modelInfo); // { format: 'english-v2', vocabSize: 6684, decLayers: 8, engramCount: 2, ... }
-
-// 1. Whole-audio mode (16 kHz mono Float32 PCM)
-const result = engine.transcribe(pcm16k, {
-  mode: 'hybrid',
-  timestamps: true,
-  onToken: (ev) => process.stdout.write(ev.piece),
-});
-console.log(result.text, `${result.realtimeFactor.toFixed(1)}x RT`);
-
-// 2. Live streaming mode (SimulAlign + StreamAtt)
-const stream = new StreamingSession(engine, { preset: 'balanced' });
-for (const chunk of chunks16k) {
-  const update = stream.pushAudio(chunk);
-  if (update) console.log(update.committed, '|', update.pending);
-}
-const finalUpdate = stream.finalize();
-await engine.dispose();
+  const stt = await SpeechEngine.create(); // auto-loads WASM + HuggingFace whistle.cact
+  const session = stt.createSession({
+    mode: 'full-duplex', // or 'half-duplex'
+    onUpdate: (u) => console.log(u.committed, '|', u.pending),
+  });
+  const mic = new MicrophoneCapture();
+  await mic.start({ onChunk: (pcm16k) => session.push(pcm16k) });
+</script>
 ```
 
-### Browser Web Worker (Vite `?worker` & `?url` — Custom Base-Path Safe)
+### Decoupled Engine (`warp-stt/engine` — Bring Your Own Audio)
 
 ```ts
-import { WhistleWorkerClient, MicrophoneCapture } from 'whistle-wasm';
-import WhistleWorker from 'whistle-wasm/worker?worker';
-import wasmMtUrl from 'whistle-wasm/wasm/whistle_mt.wasm?url';
-import wasmStUrl from 'whistle-wasm/wasm/whistle_st.wasm?url';
-import modelUrl from './models/whistle-en.cact?url'; // or whistle.cact for 7 languages
+import { SpeechEngine } from 'warp-stt/engine';
 
-const client = await WhistleWorkerClient.create(new WhistleWorker(), {
-  modelUrl,
+const stt = await SpeechEngine.create({ modelUrl: '/models/whistle.cact' });
+
+// 1. Batch
+const batch = stt.transcribe(pcm16k, { language: 'en', timestamps: true });
+
+// 2. Half-Duplex (stream in, front-load work silently, hold text until finalize)
+const half = stt.createSession({ mode: 'half-duplex', language: 'en' });
+for (const chunk of chunks16k) half.push(chunk);
+const halfResult = half.finalize();
+
+// 3. Full-Duplex (stream in, stream immutable + tentative text out live)
+const full = stt.createSession({
+  mode: 'full-duplex',
+  preset: 'balanced',
+  onUpdate: (u) => console.log(u.committed, u.pending),
+});
+for (const chunk of chunks16k) full.push(chunk);
+const fullResult = full.finalize();
+
+await stt.dispose();
+```
+
+### Off-Main-Thread Worker with Vite (`warp-stt/worker`)
+
+```ts
+import { WorkerClient } from 'warp-stt/worker';
+import { MicrophoneCapture } from 'warp-stt/audio';
+import SttWorker from 'warp-stt/worker-host?worker';
+import wasmMtUrl from 'warp-stt/wasm/warp_stt_mt.wasm?url';
+import wasmStUrl from 'warp-stt/wasm/warp_stt_st.wasm?url';
+
+const stt = await WorkerClient.create({
+  createWorker: () => new SttWorker(),
+  modelUrl: './whistle.cact',
   wasmMtUrl,
   wasmStUrl,
 });
-
-await client.startStream({
-  preset: 'balanced',
-  onUpdate: (u) => {
-    committedEl.textContent = u.committed;
-    pendingEl.textContent = u.pending;
-  },
-});
-
-const mic = new MicrophoneCapture();
-await mic.start({ onChunk: (pcm16k) => void client.pushStreamAudio(pcm16k) });
+// Same `stt.transcribe()` and `stt.createSession({ mode })` API as `SpeechEngine`!
 ```
 
-> Enable `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers (or include `coi-serviceworker` on static hosts like GitHub Pages) to unlock 4-thread `SharedArrayBuffer` acceleration (`~256–307×` RT). Without those headers, `WhistleEngine.create()` automatically falls back to `whistle_st.wasm` (`~119×` RT). Relative URLs passed to `WhistleWorkerClient.create()` are automatically resolved against `document.baseURI`, so builds work under any custom subpath (`base: './'` or `VITE_BASE=/my-repo/`).
+> Enable `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers (or include `coi-serviceworker` on static hosts like GitHub Pages) to unlock 4-thread `SharedArrayBuffer` acceleration (`~180×` RT). Without those headers, `warp-stt` automatically falls back to `warp_stt_st.wasm` (`~86×` RT).
 
-## Audio Test Data & Reproduction
+## Project Layout
 
-All `.wav` audio files (`*.wav`, ~86 MB across 394 clips) are gitignored and **not** checked into the repository. Reproduce them locally with `ffmpeg` and Python 3:
-
-1. **LibriSpeech 24-clip suite (`data/librispeech/`, ~4.9 MB) — required for `npm test` and the demo's sample WAV clip:**
-   - Downloads 12 `test-clean` + 12 `test-other` utterances (`158.1 s`) from [`openslr/librispeech_asr`](https://huggingface.co/datasets/openslr/librispeech_asr) (Python stdlib + `ffmpeg`, no pip dependencies):
-   ```bash
-   npm run fetch:data
-   # equivalent to: python3 scripts/fetch_librispeech.py
-   ```
-2. **7-domain diverse English benchmark suite (`data/en_diverse/`, 370 WAVs, ~81 MB) — optional, for full multi-domain evaluation (`bench/bench_en_v3_final.mjs`):**
-   - Downloads Parquet shards across `openslr/librispeech_asr`, `edinburghcstr/ami`, `distil-whisper/earnings22`, `MLCommons/peoples_speech`, `ylacombe/english_dialects`, and `google/fleurs` (requires `pip install pyarrow requests` + `ffmpeg`):
-   ```bash
-   npm run fetch:data:diverse
-   # equivalent to: python3 scripts/fetch_en_diverse.py
-   ```
+```text
+warp-stt/
+├── native/wat-engine/   # Pure-WABT Relaxed-SIMD WAT sources (zero C/Rust)
+├── dist-wasm/           # Compiled warp_stt_mt.wasm & warp_stt_st.wasm (~32 KB each)
+├── src/                 # Modular TS library (`engine`, `audio`, `worker`, `session`, `cact`)
+├── demo/                # Unstyled 3-mode Vite demo + demo/public/minimal.html (esm.sh)
+├── benchmarks/          # Reproducible benchmark suite (`npm run bench`)
+├── docs/                # API reference & architecture decision record
+├── scripts/             # WABT assembler, WASM build, and dataset fetchers
+└── tests/               # Vitest unit + end-to-end accuracy & streaming suite
+```
 
 ## Development
 
 ```bash
 npm install
-npm run fetch:data                      # Downloads 24 LibriSpeech WAVs into data/librispeech/ (needed for tests & demo)
-npm run export:en                       # Exports models/whistle-en.cact (14.56 MB) from baseline/whistle.cact
-npm run build                           # Assembles WAT -> dist-wasm/*.wasm (WABT) + Vite lib + .d.ts
-npm test                                # Runs Vitest suite on both Multilingual and English-Only builds
-npm run dev:demo                        # Launches unstyled Vite demo from root package (zero custom plugins)
-npm run build:demo                      # Builds GitHub-Pages-ready demo/dist/ (default base='./')
-VITE_BASE=/whistle/ npm run build:demo  # Builds demo/dist/ for a custom subpath (e.g. GitHub Pages)
-npm run preview:demo                    # Previews demo/dist/ locally with COOP/COEP headers
+npm run fetch:data                       # Downloads 24 LibriSpeech WAVs (needed for tests & demo)
+npm run build                            # Assembles WAT -> dist-wasm/*.wasm + Vite lib + .d.ts
+npm test                                 # Runs Vitest suite (Batch, Half-Duplex, Full-Duplex)
+npm run bench                            # Runs reproducible benchmarks (LS-24, 95s, 7-domain)
+npm run dev:demo                         # Launches unstyled 3-mode Vite demo (zero custom plugins)
+npm run build:demo                       # Builds GitHub-Pages-ready demo/dist/ (default base='./')
+VITE_BASE=/warp-stt/ npm run build:demo  # Builds demo/dist/ for a custom subpath
 ```

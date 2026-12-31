@@ -20,14 +20,13 @@ fi
 mkdir -p build dist-wasm
 
 echo "[build-wasm] Assembling multi-threaded WASM (Relaxed SIMD + Shared Memory)..."
-node scripts/wat-assemble.mjs wat/whistle.wat -D SHARED_MEM=1 -o build/whistle_mt.expanded.wat
-"$WABT_BIN/wat2wasm" --enable-all build/whistle_mt.expanded.wat -o dist-wasm/whistle_mt.wasm
-"$WABT_BIN/wasm-validate" --enable-all dist-wasm/whistle_mt.wasm
-cp dist-wasm/whistle_mt.wasm build/whistle.wasm
+node scripts/wat-assemble.mjs native/wat-engine/mt.wat -D SHARED_MEM=1 -o build/warp_stt_mt.expanded.wat
+"$WABT_BIN/wat2wasm" --enable-all build/warp_stt_mt.expanded.wat -o dist-wasm/warp_stt_mt.wasm
+"$WABT_BIN/wasm-validate" --enable-all dist-wasm/warp_stt_mt.wasm
 
 echo "[build-wasm] Assembling single-threaded fallback WASM (Relaxed SIMD, no Threads/SharedArrayBuffer)..."
-node scripts/wat-assemble.mjs wat/whistle_st.wat -D SHARED_MEM=0 -o build/whistle_st.expanded.wat
-"$WABT_BIN/wat2wasm" build/whistle_st.expanded.wat -o dist-wasm/whistle_st.wasm
-"$WABT_BIN/wasm-validate" dist-wasm/whistle_st.wasm
+node scripts/wat-assemble.mjs native/wat-engine/st.wat -D SHARED_MEM=0 -o build/warp_stt_st.expanded.wat
+"$WABT_BIN/wat2wasm" build/warp_stt_st.expanded.wat -o dist-wasm/warp_stt_st.wasm
+"$WABT_BIN/wasm-validate" dist-wasm/warp_stt_st.wasm
 
-ls -lh dist-wasm/whistle_mt.wasm dist-wasm/whistle_st.wasm
+ls -lh dist-wasm/warp_stt_mt.wasm dist-wasm/warp_stt_st.wasm

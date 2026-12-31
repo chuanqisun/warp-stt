@@ -3,158 +3,95 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Whistle WASM Demo — Pure-WABT Streaming &amp; Whole-Audio English ASR</title>
+  <title>Warp STT — Pure-WABT Relaxed-SIMD Speech Recognition</title>
 </head>
 <body>
   <main>
-    <h1>Whistle WASM — Pure-WABT Relaxed-SIMD English ASR</h1>
-    <p>Unstyled reference demo showcasing both <strong>Live Streaming</strong> (<code>SimulAlign</code> + <code>StreamAtt</code>) and <strong>Whole Audio</strong> (Record &rarr; Transcribe &amp; File Upload).</p>
+    <h1>Warp STT</h1>
+    <p>Pure handwritten WebAssembly (WABT) Relaxed-SIMD multilingual speech recognition (7 languages, batched 5-beam). Also see the <a href="./minimal.html">single-HTML esm.sh minimal example</a>.</p>
 
     <fieldset>
-      <legend>Engine &amp; Runtime</legend>
+      <legend>Engine</legend>
       <div>
-        <label>
-          Model Build:
-          <select id="model-variant">
-            <option value="english" selected>English-Only (14.56 MB, whistle-en-v2 — faster, lower EN WER)</option>
-            <option value="multilingual">Multilingual (16.92 MB, 7 languages, lang=en)</option>
-            <option value="custom">Custom URL</option>
+        <label>Model URL: <input id="model-url" type="text" value="" size="40" /></label>
+        <label>Language:
+          <select id="language">
+            <option value="en" selected>English (en)</option>
+            <option value="de">German (de)</option>
+            <option value="fr">French (fr)</option>
+            <option value="es">Spanish (es)</option>
+            <option value="it">Italian (it)</option>
+            <option value="nl">Dutch (nl)</option>
+            <option value="pl">Polish (pl)</option>
           </select>
         </label>
-        <label>
-          Model URL:
-          <input id="model-url" type="text" value="" size="36" />
-        </label>
-        <label>
-          Threads:
-          <select id="thread-select">
-            <option value="auto" selected>Auto (4T if SharedArrayBuffer)</option>
-            <option value="4">4 Threads (MT)</option>
-            <option value="2">2 Threads (MT)</option>
-            <option value="1">1 Thread (ST Fallback)</option>
+        <label>Threads:
+          <select id="threads">
+            <option value="auto" selected>Auto</option>
+            <option value="4">4 (MT)</option>
+            <option value="2">2 (MT)</option>
+            <option value="1">1 (ST)</option>
           </select>
         </label>
         <button id="btn-load" type="button">Load Engine</button>
       </div>
-      <p><strong>Status:</strong> <output id="engine-status">Not loaded</output></p>
-      <p><strong>Capabilities:</strong> <output id="capabilities-info">Checking...</output></p>
+      <p><strong>Status:</strong> <output id="status">Not loaded</output></p>
+      <p><strong>Capabilities:</strong> <output id="caps"></output></p>
     </fieldset>
 
-    <hr />
+    <fieldset>
+      <legend>Mode</legend>
+      <div>
+        <label><input type="radio" name="mode" value="full-duplex" checked /> <strong>Full-Duplex</strong> — stream audio in, stream text out live</label><br />
+        <label><input type="radio" name="mode" value="half-duplex" /> <strong>Half-Duplex</strong> — stream audio in (front-loads work silently), hold text until stop</label><br />
+        <label><input type="radio" name="mode" value="batch" /> <strong>Batch</strong> — send full audio in, get full text out</label>
+      </div>
 
-    <section>
-      <h2>1. Live Streaming Mode (SimulAlign + StreamAtt)</h2>
-      <fieldset>
-        <legend>Streaming Controls &amp; Latency-Quality Tradeoff</legend>
-        <div>
-          <button id="btn-stream-start" type="button" disabled>Start Live Mic Stream</button>
-          <button id="btn-stream-stop" type="button" disabled>Stop &amp; Finalize</button>
-          <button id="btn-stream-sim" type="button" disabled>Simulate Stream (Sample WAV)</button>
-          <button id="btn-stream-clear" type="button">Clear</button>
-        </div>
+      <div id="full-duplex-opts">
         <br />
-        <div>
-          <label>
-            Preset:
-            <select id="stream-preset">
-              <option value="fast">fast (~590ms lag, 5.68% WER)</option>
-              <option value="balanced" selected>balanced (~948ms lag, 5.05% WER)</option>
-              <option value="accurate">accurate (~1214ms lag, 4.63% WER)</option>
-              <option value="ultra">ultra (~1460ms lag, 4.42% WER, 0.37% clean)</option>
-            </select>
-          </label>
-          <label>
-            Decode:
-            <select id="stream-decode-mode">
-              <option value="hybrid" selected>hybrid (B=4 + 2L-&gt;8L)</option>
-              <option value="beam">beam (5-beam)</option>
-              <option value="speculative">speculative (2L-&gt;8L)</option>
-              <option value="greedy">greedy</option>
-            </select>
-          </label>
-        </div>
-        <br />
-        <div>
-          <label>
-            AlignAtt Commit Lag: <output id="val-commit-lag">640</output> ms
-            <input id="range-commit-lag" type="range" min="240" max="1600" step="80" value="640" />
-          </label>
-          <label>
-            Stability Span: <output id="val-stability-span">750</output> ms
-            <input id="range-stability-span" type="range" min="0" max="1500" step="125" value="750" />
-          </label>
-          <label>
-            Hop Cadence: <output id="val-hop-ms">250</output> ms
-            <input id="range-hop-ms" type="range" min="160" max="500" step="10" value="250" />
-          </label>
-          <label>
-            StreamAtt Max Window: <output id="val-max-window">14</output> s
-            <input id="range-max-window" type="range" min="8" max="24" step="2" value="14" />
-          </label>
-          <label>
-            Pause Endpoint Silence (0=off): <output id="val-endpoint">0</output> ms
-            <input id="range-endpoint" type="range" min="0" max="3000" step="250" value="0" />
-          </label>
-        </div>
-        <p><strong>Mic Level:</strong> <meter id="stream-level" min="0" max="0.25" value="0"></meter></p>
-      </fieldset>
-
-      <fieldset>
-        <legend>Live Transcript</legend>
-        <p><strong>Committed (immutable):</strong> <span id="stream-committed"></span></p>
-        <p><strong>Pending (tentative):</strong> <em id="stream-pending"></em></p>
-        <pre id="stream-stats">Idle.</pre>
-      </fieldset>
-    </section>
-
-    <hr />
-
-    <section>
-      <h2>2. Whole Audio Mode (Record &rarr; Transcribe &amp; File Upload)</h2>
-      <fieldset>
-        <legend>Record or Load Audio</legend>
-        <div>
-          <label>
-            Decode Mode:
-            <select id="whole-decode-mode">
-              <option value="hybrid" selected>hybrid (B=4 + 2L-&gt;8L, ~256x RT)</option>
-              <option value="beam">beam (5-beam)</option>
-              <option value="speculative">speculative (2L-&gt;8L, ~307x RT)</option>
-              <option value="greedy">greedy (8L, ~302x RT)</option>
-            </select>
-          </label>
-          <label>
-            <input id="whole-timestamps" type="checkbox" checked />
-            Extract Word Timestamps (L4H4)
-          </label>
-        </div>
-        <br />
-        <div>
-          <button id="btn-rec-start" type="button" disabled>Record Mic</button>
-          <button id="btn-rec-stop" type="button" disabled>Stop &amp; Transcribe</button>
-          <button id="btn-whole-sample" type="button" disabled>Transcribe Sample WAV</button>
-          <label>
-            Upload Audio File:
-            <input id="input-audio-file" type="file" accept="audio/*" disabled />
-          </label>
-        </div>
-        <p>
-          <strong>Recording:</strong> <output id="rec-status">Idle</output>
-          <meter id="rec-level" min="0" max="0.25" value="0"></meter>
-        </p>
-        <audio id="whole-playback" controls></audio>
-      </fieldset>
-
-      <fieldset>
-        <legend>Whole-Audio Transcript &amp; Telemetry</legend>
-        <p id="whole-transcript"></p>
-        <pre id="whole-stats">Idle.</pre>
+        <label>Preset:
+          <select id="preset">
+            <option value="fast">fast (~590ms lag)</option>
+            <option value="balanced" selected>balanced (~948ms lag)</option>
+            <option value="accurate">accurate (~1214ms lag)</option>
+            <option value="ultra">ultra (~1460ms lag)</option>
+          </select>
+        </label>
         <details>
-          <summary>Word Timestamps</summary>
-          <pre id="whole-words"></pre>
+          <summary>Advanced Streaming Parameters</summary>
+          <label>Commit Lag: <output id="val-lag">640</output> ms <input id="opt-lag" type="range" min="240" max="1600" step="80" value="640" /></label><br />
+          <label>Stability Span: <output id="val-span">750</output> ms <input id="opt-span" type="range" min="0" max="1500" step="125" value="750" /></label><br />
+          <label>Hop Cadence: <output id="val-hop">250</output> ms <input id="opt-hop" type="range" min="160" max="500" step="10" value="250" /></label><br />
+          <label>Max Window: <output id="val-win">14</output> s <input id="opt-win" type="range" min="8" max="24" step="2" value="14" /></label>
         </details>
-      </fieldset>
-    </section>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Input &amp; Controls</legend>
+      <div>
+        <button id="btn-mic-start" type="button" disabled>Start Mic</button>
+        <button id="btn-mic-stop" type="button" disabled>Stop &amp; Finalize</button>
+        <button id="btn-sample" type="button" disabled>Run Sample WAV</button>
+        <label>Upload Audio: <input id="file-input" type="file" accept="audio/*" disabled /></label>
+        <button id="btn-clear" type="button">Clear</button>
+      </div>
+      <p>
+        <strong>Mic Level:</strong> <meter id="mic-level" min="0" max="0.25" value="0"></meter>
+        <output id="run-state">Idle</output>
+      </p>
+      <audio id="playback" controls></audio>
+    </fieldset>
+
+    <fieldset>
+      <legend>Transcript</legend>
+      <p><span id="out-committed"></span><em id="out-pending"></em></p>
+      <pre id="out-stats">Idle.</pre>
+      <details>
+        <summary>Word Timestamps (L4H4)</summary>
+        <pre id="out-words"></pre>
+      </details>
+    </fieldset>
   </main>
 
   <script type="module" src="/src/main.ts"></script>

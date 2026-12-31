@@ -1,12 +1,15 @@
 {
-  "name": "whistle-wasm",
+  "name": "warp-stt",
+  "displayName": "Warp STT",
   "version": "0.1.0",
-  "description": "Pure handwritten WebAssembly (WABT) Relaxed-SIMD streaming English ASR engine for Whistle",
+  "description": "Faster-than-light pure handwritten WebAssembly (WABT) Relaxed-SIMD speech recognition for the web (Batch, Half-Duplex, Full-Duplex)",
+  "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
   "files": [
     "dist",
     "dist-wasm",
+    "docs",
     "README.md"
   ],
   "main": "./dist/index.js",
@@ -19,41 +22,45 @@
     },
     "./engine": {
       "types": "./dist/engine-entry.d.ts",
-      "import": "./dist/engine-entry.js"
+      "import": "./dist/engine.js"
     },
-    "./streaming": {
-      "types": "./dist/streaming.d.ts",
-      "import": "./dist/streaming.js"
+    "./audio": {
+      "types": "./dist/audio.d.ts",
+      "import": "./dist/audio.js"
     },
     "./worker": {
+      "types": "./dist/worker-client.d.ts",
+      "import": "./dist/worker-client.js"
+    },
+    "./worker-host": {
       "types": "./dist/worker.d.ts",
       "import": "./dist/worker.js"
     },
-    "./audio": {
-      "types": "./dist/audio-capture.d.ts",
-      "import": "./dist/audio-capture.js"
-    },
-    "./wasm/whistle_mt.wasm": "./dist-wasm/whistle_mt.wasm",
-    "./wasm/whistle_st.wasm": "./dist-wasm/whistle_st.wasm"
+    "./wasm/warp_stt_mt.wasm": "./dist-wasm/warp_stt_mt.wasm",
+    "./wasm/warp_stt_st.wasm": "./dist-wasm/warp_stt_st.wasm"
   },
   "scripts": {
     "build:wasm": "bash scripts/build-wasm.sh",
     "build:lib": "vite build && tsc --emitDeclarationOnly",
     "build": "npm run build:wasm && npm run build:lib",
-    "export:en": "python3 scripts/export_en_model.py",
-    "fetch:data": "python3 scripts/fetch_librispeech.py",
-    "fetch:data:diverse": "python3 scripts/fetch_en_diverse.py",
     "typecheck": "tsc --noEmit && tsc -p demo/tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bench": "node benchmarks/bench.mjs",
+    "fetch:data": "python3 scripts/fetch_librispeech.py",
+    "fetch:data:diverse": "python3 scripts/fetch_en_diverse.py",
     "dev:demo": "vite --config demo/vite.config.ts",
     "build:demo": "tsc -p demo/tsconfig.json --noEmit && vite build --config demo/vite.config.ts",
     "preview:demo": "vite preview --config demo/vite.config.ts"
   },
   "keywords": [
+    "stt",
     "asr",
     "speech-recognition",
+    "speech-to-text",
     "streaming-asr",
+    "full-duplex",
+    "half-duplex",
     "webassembly",
     "wasm",
     "simd",
@@ -61,7 +68,6 @@
     "whistle",
     "browser-ai"
   ],
-  "license": "Apache-2.0",
   "devDependencies": {
     "@types/node": "^22.10.0",
     "typescript": "^5.7.3",
