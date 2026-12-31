@@ -10,7 +10,7 @@ All measurements below were collected on the same reference machine (**AMD Ryzen
 
 | Dimension | Final Choice | Key Numbers |
 |---|---|---|
-| **Compute Runtime** | Pure handwritten WebAssembly (**WAT via WABT**, zero C/Rust) with Relaxed SIMD (`whistle_mt.wasm` 4T SAB + `whistle_st.wasm` 1T fallback) | `32.96 KB` (`8.87 KB` brotli-11) MT · `32.86 KB` (`8.75 KB` br11) ST — **`41.8×` smaller** than `cactus.wasm` (`1,376.4 KB` / `368.7 KB` br) |
+| **Compute Runtime** | Raw WebAssembly (**WAT via WABT**, zero C/Rust) with Relaxed SIMD (`whistle_mt.wasm` 4T SAB + `whistle_st.wasm` 1T fallback) | `32.96 KB` (`8.87 KB` brotli-11) MT · `32.86 KB` (`8.75 KB` br11) ST — **`41.8×` smaller** than `cactus.wasm` (`1,376.4 KB` / `368.7 KB` br) |
 | **Model Weights** | **Full Multilingual** `baseline/whistle.cact` (`8L` Conformer encoder + `8L` decoder + `2×4` Engrams, `8,192` BPE vocab, **7 languages**: `en, de, fr, es, it, nl, pl`) | `16.92 MB` raw · `15.86 MB` brotli-6 · **`135.4 MB`** WASM linear RAM (5 beam slots) |
 | **Decoding Algorithm** | **Batched 5-Beam Search** (Joint-EOS top-5 ranking + exact `score / max(1, len)` mean log-prob normalization) | `18.96%` 7-domain TEST · `3.58%` LS-24 · **`180.2× RT`** (4T) · **`86.3× RT`** (1T) |
 | **Streaming Pipeline** | **`SimulAlign` (`AlignAtt` + `StabilitySpan` + `TailGuard`) + `StreamAtt`** using Whistle's calibrated `L4H4` cross-attention head ($R^2 = 0.985$, `100.0%` monotonic) | `0.80%` WER (`2/251`) on 95s continuous stream · **`29.3 ms` mean / `46.0 ms` max pass** (`11.7%` CPU, `0` RT misses on 4T) |

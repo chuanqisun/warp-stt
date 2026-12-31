@@ -97,6 +97,8 @@ describe('TranscriptionSession (Half-Duplex & Full-Duplex)', () => {
     const speedRes = run('speed');
     const qualityRes = run('quality');
     expect(speedRes.firstCommitMs).toBeLessThan(qualityRes.firstCommitMs);
+    expect(speedRes.fin.stats.avgWordLatencyMs).toBeGreaterThan(200);
+    expect(speedRes.fin.stats.avgWordLatencyMs).toBeLessThan(qualityRes.fin.stats.avgWordLatencyMs);
     expect(qualityRes.fin.stats.realtimeMisses).toBe(0);
     expect(wordEdits(clip.text, qualityRes.fin.committed).edits).toBeLessThanOrEqual(1);
   });

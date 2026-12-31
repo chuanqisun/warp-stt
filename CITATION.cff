@@ -3,7 +3,7 @@ message: "If you use Warp STT in your research or software, please cite it using
 type: software
 title: "Warp STT: Faster-than-light speech recognition for the web"
 abstract: >-
-  Warp STT is a local pure handwritten WebAssembly (WABT) Relaxed-SIMD neural
+  Warp STT is a local raw WebAssembly (WABT) Relaxed-SIMD neural
   speech recognition engine built for modern web browsers. It runs Cactus
   Compute's 16.92 MB multilingual Whistle model (7 languages) with batched 5-beam
   search at up to 180x real time in a 32 KB (8.7 KB brotli-11) WASM binary,

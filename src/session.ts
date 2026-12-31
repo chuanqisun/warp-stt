@@ -108,6 +108,8 @@ export class TranscriptionSession implements RecognitionSession {
   private lastPassMs = 0;
   private lastTtftMs = 0;
   private lastTokensPerSec = 0;
+  private wordLatencySumMs = 0;
+  private wordLatencyCount = 0;
   private maxPassMs = 0;
   private trimCount = 0;
   private realtimeMisses = 0;
@@ -154,6 +156,8 @@ export class TranscriptionSession implements RecognitionSession {
     this.lastPassMs = 0;
     this.lastTtftMs = 0;
     this.lastTokensPerSec = 0;
+    this.wordLatencySumMs = 0;
+    this.wordLatencyCount = 0;
     this.maxPassMs = 0;
     this.trimCount = 0;
     this.realtimeMisses = 0;
@@ -215,9 +219,14 @@ export class TranscriptionSession implements RecognitionSession {
     return lastUpdate;
   }
 
-  private commitPrefix(ids: readonly number[], frames: readonly number[] | undefined, newEnd: number): void {
+  private commitPrefix(
+    ids: readonly number[],
+    frames: readonly number[] | undefined,
+    newEnd: number,
+    passComputeMs: number,
+  ): void {
     if (newEnd <= this.activeCommittedIds.length) return;
-    this.appendCommittedWords(ids, frames, this.activeCommittedIds.length, newEnd);
+    this.appendCommittedWords(ids, frames, this.activeCommittedIds.length, newEnd, passComputeMs);
     this.activeCommittedIds = ids.slice(0, newEnd);
     this.activeCommittedFrames = frames ? frames.slice(0, newEnd) : new Array(newEnd).fill(0);
   }
@@ -234,7 +243,7 @@ export class TranscriptionSession implements RecognitionSession {
     });
     this.finalizeMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
     this.recordPass(res, true);
-    this.commitPrefix(res.tokenIds, res.tokenFrames, res.tokenIds.length);
+    this.commitPrefix(res.tokenIds, res.tokenFrames, res.tokenIds.length, this.finalizeMs);
     return this.buildUpdate('', true);
   }
 
@@ -261,7 +270,7 @@ export class TranscriptionSession implements RecognitionSession {
       if (T - 1 - sp.endFrame >= lagFrames) safeEnd = sp.endIdx;
       else break;
     }
-    this.commitPrefix(res.tokenIds, tokenFrames, safeEnd);
+    this.commitPrefix(res.tokenIds, tokenFrames, safeEnd, res.totalMs);
     this.performStreamAttTrim(T);
   }
 
@@ -326,7 +335,7 @@ export class TranscriptionSession implements RecognitionSession {
         else break;
       }
 
-      this.commitPrefix(res.tokenIds, tokenFrames, newCommitEnd);
+      this.commitPrefix(res.tokenIds, tokenFrames, newCommitEnd, res.totalMs);
     }
 
     const pendingIds = res.tokenIds.slice(this.activeCommittedIds.length);
@@ -428,18 +437,24 @@ export class TranscriptionSession implements RecognitionSession {
     tokenFrames: readonly number[] | undefined,
     fromIdx: number,
     toIdx: number,
+    passComputeMs: number,
   ): void {
     if (toIdx <= fromIdx) return;
     const originSec = this.windowOriginSamples / SAMPLE_RATE;
+    const streamNowMs = (this.totalIngestedSamples / SAMPLE_RATE) * 1000;
     const spans = this.engine.tokenizer.splitWordSpans(
       ids.slice(fromIdx, toIdx),
       tokenFrames ? tokenFrames.slice(fromIdx, toIdx) : null,
     );
     for (const sp of spans) {
+      const startSec = +(originSec + sp.startFrame * 0.08).toFixed(3);
+      const endSec = +(originSec + (sp.endFrame + 1) * 0.08).toFixed(3);
+      this.wordLatencySumMs += Math.max(0, streamNowMs - endSec * 1000) + passComputeMs;
+      this.wordLatencyCount++;
       this.committedWords.push({
         text: sp.text,
-        startSec: +(originSec + sp.startFrame * 0.08).toFixed(3),
-        endSec: +(originSec + (sp.endFrame + 1) * 0.08).toFixed(3),
+        startSec,
+        endSec,
         startTokenIndex: fromIdx + sp.startIdx,
         endTokenIndex: fromIdx + sp.endIdx,
       });
@@ -456,6 +471,7 @@ export class TranscriptionSession implements RecognitionSession {
       finalizeMs: +this.finalizeMs.toFixed(1),
       lastPassMs: +this.lastPassMs.toFixed(1),
       lastTtftMs: +this.lastTtftMs.toFixed(1),
+      avgWordLatencyMs: this.wordLatencyCount > 0 ? +(this.wordLatencySumMs / this.wordLatencyCount).toFixed(1) : 0,
       tokensPerSec: Math.round(avgTps),
       totalTokens: this.totalTokens,
       meanPassMs: this.passes > 0 ? +(this.totalComputeMs / this.passes).toFixed(1) : 0,

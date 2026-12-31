@@ -2,7 +2,7 @@
   <img src="assets/hero-pipeline.jpg" alt="warp-stt: Faster-than-light speech recognition for the web" width="100%" />
 </p>
 
-Warp STT is a local pure handwritten WebAssembly (**WAT via WABT**, zero C/Rust) Relaxed-SIMD neural speech recognition engine built for modern web browsers. It runs Cactus Compute's **16.92 MB** multilingual **Whistle** model (**7 languages**: `en, de, fr, es, it, nl, pl`) with batched 5-beam search at **180× real time** (4T) / **86× real time** (1T) in a **32 KB** (**8.7 KB brotli-11**) WASM binary — supporting **Batch**, zero-loss **Half-Duplex**, and real-time **Full-Duplex** streaming with zero server round trips.
+Warp STT is a local raw WebAssembly (**WAT via WABT**, zero C/Rust) Relaxed-SIMD neural speech recognition engine built for modern web browsers. It runs Cactus Compute's **16.92 MB** multilingual **Whistle** model (**7 languages**: `en, de, fr, es, it, nl, pl`) with batched 5-beam search at **180× real time** (4T) / **86× real time** (1T) in a **32 KB** (**8.7 KB brotli-11**) WASM binary — supporting **Batch**, zero-loss **Half-Duplex**, and real-time **Full-Duplex** streaming with zero server round trips.
 
 **[Live demo](https://chuanqisun.github.io/warp-stt/)**
 
@@ -107,7 +107,7 @@ const stt = await WorkerClient.create({ createWorker: () => new SttWorker() });
 
 ## Nuance
 
-### Pure Hand-Written WebAssembly Text Format (Zero C / Zero Rust)
+### Raw WebAssembly Text Format (Zero C / Zero Rust)
 
 Every DSP, Conformer encoder, cross-attention, batched 5-beam decoder, and `SharedArrayBuffer` thread-pool kernel lives in modular `.wat` sources under [`native/wat-engine/`](native/wat-engine/), assembled directly with WABT (`wat2wasm`) into two ~32 KB binaries (`8.7 KB` brotli-11):
 

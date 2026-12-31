@@ -5,7 +5,7 @@ All notable changes to `warp-stt` will be documented in this file.
 ## [0.1.0] - 2026-12-30
 
 ### Added
-- Pure handwritten WebAssembly (**WAT via WABT**, zero C/Rust) Relaxed-SIMD engine (`warp_stt_mt.wasm` 32.3 KB / 8.7 KB br11, `warp_stt_st.wasm` 32.2 KB / 8.6 KB br11) running Cactus Compute's 16.92 MB multilingual Whistle model (7 languages: `en, de, fr, es, it, nl, pl`) with batched 5-beam search at up to **180.2× real time** (4T) / **86.3× real time** (1T).
+- Raw WebAssembly (**WAT via WABT**, zero C/Rust) Relaxed-SIMD engine (`warp_stt_mt.wasm` 32.3 KB / 8.7 KB br11, `warp_stt_st.wasm` 32.2 KB / 8.6 KB br11) running Cactus Compute's 16.92 MB multilingual Whistle model (7 languages: `en, de, fr, es, it, nl, pl`) with batched 5-beam search at up to **180.2× real time** (4T) / **86.3× real time** (1T).
 - Three first-class transcription modes sharing a symmetric `SpeechRecognizer` interface across `SpeechEngine` and `WorkerClient`:
   - **Batch** (`transcribe`): full audio in → full text + optional `L4H4` word timestamps out (automatic `StreamAtt` windowing > 30 s).
   - **Half-Duplex** (`createSession({ mode: 'half-duplex' })`): stream audio chunks in, front-load `StreamAtt` window passes silently with zero quality loss, hold text until `finalize()`.

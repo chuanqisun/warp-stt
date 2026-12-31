@@ -1,4 +1,4 @@
-import { AudioRecorder, MicrophoneCapture, SAMPLE_RATE, decodeAudioFile, encodeWav } from 'warp-stt/audio';
+import { AudioRecorder, MicrophoneCapture, SAMPLE_RATE, computeRms, decodeAudioFile, encodeWav } from 'warp-stt/audio';
 import type {
   LatencyPreset,
   RecognitionSession,
@@ -26,31 +26,35 @@ const btnMic = $<HTMLButtonElement>('btn-mic');
 const btnSample = $<HTMLButtonElement>('btn-sample');
 const fileInput = $<HTMLInputElement>('file-input');
 const btnClear = $<HTMLButtonElement>('btn-clear');
+const meterWrap = $<HTMLDivElement>('meter-wrap');
 const micBar = $<HTMLDivElement>('mic-bar');
-const runState = $<HTMLOutputElement>('run-state');
-const legendEl = $<HTMLSpanElement>('legend');
 const outCommitted = $<HTMLSpanElement>('out-committed');
 const outPending = $<HTMLSpanElement>('out-pending');
 const playback = $<HTMLAudioElement>('playback');
 const outWords = $<HTMLPreElement>('out-words');
 
-const mStart = $<HTMLOutputElement>('m-start');
-const mEnd = $<HTMLOutputElement>('m-end');
+const cardPrimary = $<HTMLDivElement>('card-primary');
+const labelPrimary = $<HTMLSpanElement>('label-primary');
+const mPrimary = $<HTMLOutputElement>('m-primary');
+const mFinal = $<HTMLOutputElement>('m-final');
 const mTtft = $<HTMLOutputElement>('m-ttft');
 const mSpeed = $<HTMLOutputElement>('m-speed');
-const mDetail = $<HTMLOutputElement>('m-detail');
 
 const PRESET_STOPS: readonly LatencyPreset[] = ['speed', 'balanced', 'quality'];
 const PRESET_LABELS: Record<LatencyPreset, string> = {
-  speed: 'Speed (~590 ms lag)',
-  balanced: 'Balanced (~948 ms lag)',
-  quality: 'Quality (~1,214 ms lag)',
+  speed: 'Speed',
+  balanced: 'Balanced',
+  quality: 'Quality',
 };
 const MODE_DESC: Record<TranscriptionMode, string> = {
   'full-duplex': 'Stream audio chunks in and stream finalized + tentative text out live.',
   'half-duplex': 'Stream audio chunks in (front-loads work silently), hold text until stop, then finalize with zero quality loss.',
   batch: 'Send complete audio in, process once, and get full text out.',
 };
+const TOOLTIP_AVG_LATENCY =
+  'Average delay from each word\'s speech end timestamp until it is finalized on screen, including compute.';
+const TOOLTIP_COMMIT_START =
+  'Wall-clock time from committing audio until transcription output begins.';
 
 // High-contrast theme toggle backed by modern CSS `color-scheme`
 const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -64,6 +68,7 @@ applyTheme(theme);
 btnTheme.addEventListener('click', () => applyTheme(theme === 'dark' ? 'light' : 'dark'));
 
 let client: WorkerClient | null = null;
+let readyPillText = 'Loading…';
 let mic: MicrophoneCapture | null = null;
 let recorder: AudioRecorder | null = null;
 let session: RecognitionSession | null = null;
@@ -71,22 +76,17 @@ let active = false;
 let simAbort = false;
 let pushQueue: Promise<unknown> = Promise.resolve();
 let playbackUrl: string | null = null;
-
-// Commit timing instrumentation (user commit -> transcription start & end)
-let streamStartAtMs = 0;
 let commitAtMs = 0;
-let firstOutputAtMs = 0;
 
 const getMode = (): TranscriptionMode =>
   (modeRadios.find((r) => r.checked)?.value as TranscriptionMode) ?? 'full-duplex';
 const getPreset = (): LatencyPreset => PRESET_STOPS[Number(qualitySlider.value)] ?? 'balanced';
 
-function setMetrics(start: string, end: string, ttft: string, speed: string, detail: string): void {
-  mStart.textContent = start;
-  mEnd.textContent = end;
+function setMetrics(primary: string, finalVal: string, ttft: string, speed: string): void {
+  mPrimary.textContent = primary;
+  mFinal.textContent = finalVal;
   mTtft.textContent = ttft;
   mSpeed.textContent = speed;
-  mDetail.textContent = detail;
 }
 
 function clearOutput(): void {
@@ -94,7 +94,7 @@ function clearOutput(): void {
   outPending.textContent = '';
   outWords.textContent = '';
   playback.hidden = true;
-  setMetrics('—', '—', '—', '—', '—');
+  setMetrics('—', '—', '—', '—');
 }
 
 function renderWords(words?: WordTiming[]): void {
@@ -103,19 +103,28 @@ function renderWords(words?: WordTiming[]): void {
     : '';
 }
 
+function setProcessingMeter(visible: boolean, rms = 0): void {
+  meterWrap.hidden = !visible;
+  micBar.style.width = visible ? `${Math.min(100, rms * 450)}%` : '0%';
+}
+
 function syncUi(): void {
   const mode = getMode();
   const ready = Boolean(client);
+  const isFull = mode === 'full-duplex';
+
   modeDesc.textContent = MODE_DESC[mode];
-  tradeoffRow.hidden = mode !== 'full-duplex';
-  legendEl.hidden = mode !== 'full-duplex';
+  tradeoffRow.hidden = !isFull;
   tradeoffLabel.textContent = PRESET_LABELS[getPreset()];
+  labelPrimary.textContent = isFull ? 'Avg Latency' : 'Commit → Start';
+  cardPrimary.dataset.tooltip = isFull ? TOOLTIP_AVG_LATENCY : TOOLTIP_COMMIT_START;
 
   btnMic.disabled = !ready;
   btnMic.textContent = active ? (mode === 'batch' ? 'Stop & Transcribe' : 'Stop & Finalize') : 'Start Mic';
   btnSample.disabled = !ready || active;
   fileInput.disabled = !ready || active;
   for (const r of modeRadios) r.disabled = active;
+  if (!active) setProcessingMeter(false);
 }
 
 function sessionOptions(mode: 'full-duplex' | 'half-duplex'): SessionOptions {
@@ -132,37 +141,32 @@ function renderStreamUpdate(u: TranscriptUpdate): void {
 
   const s = u.stats;
   if (u.mode === 'full-duplex') {
-    if (firstOutputAtMs === 0 && u.text.length > 0) firstOutputAtMs = now;
-    const commitToEnd = u.isFinal ? Math.max(0, now - commitAtMs) : 0;
-    const startStr = firstOutputAtMs > 0
-      ? (u.isFinal && firstOutputAtMs >= commitAtMs
-        ? `${Math.max(0, Math.min(commitToEnd, commitToEnd - s.finalizeMs + s.lastTtftMs)).toFixed(1)} ms`
-        : `${Math.max(0, firstOutputAtMs - streamStartAtMs).toFixed(0)} ms (live)`)
-      : '…';
-    const endStr = u.isFinal ? `${commitToEnd.toFixed(1)} ms` : 'live';
+    const avgLatStr = s.avgWordLatencyMs > 0 ? `${s.avgWordLatencyMs.toFixed(0)} ms` : '…';
+    const commitToFinal = u.isFinal ? `${Math.max(0, now - commitAtMs).toFixed(1)} ms` : 'live';
     setMetrics(
-      startStr,
-      endStr,
+      avgLatStr,
+      commitToFinal,
       `${s.lastTtftMs.toFixed(1)} ms`,
       `${s.tokensPerSec} tok/s`,
-      `mean ${s.meanPassMs}ms · ${s.realtimeMisses} misses`,
     );
   } else if (u.isFinal) {
-    const commitToEnd = Math.max(0, now - commitAtMs);
-    const commitToStart = Math.max(0, Math.min(commitToEnd, commitToEnd - s.finalizeMs + s.lastTtftMs));
+    const commitToFinal = Math.max(0, now - commitAtMs);
+    const commitToStart = Math.max(0, Math.min(commitToFinal, commitToFinal - s.finalizeMs + s.lastTtftMs));
     setMetrics(
       `${commitToStart.toFixed(1)} ms`,
-      `${commitToEnd.toFixed(1)} ms`,
+      `${commitToFinal.toFixed(1)} ms`,
       `${s.lastTtftMs.toFixed(1)} ms`,
       `${s.tokensPerSec} tok/s`,
-      s.frontloadedPasses > 0
-        ? `front-loaded ${s.frontloadedPasses}× (${s.frontloadedMs}ms)`
-        : '0% loss · single pass',
     );
   }
 }
 
-for (const r of modeRadios) r.addEventListener('change', syncUi);
+for (const r of modeRadios) {
+  r.addEventListener('change', () => {
+    clearOutput();
+    syncUi();
+  });
+}
 qualitySlider.addEventListener('input', () => {
   tradeoffLabel.textContent = PRESET_LABELS[getPreset()];
   if (session && active && session.mode === 'full-duplex') {
@@ -172,9 +176,12 @@ qualitySlider.addEventListener('input', () => {
 langSelect.addEventListener('change', () => {
   if (session && active) void session.updateOptions({ language: langSelect.value });
 });
-btnClear.addEventListener('click', () => { clearOutput(); runState.textContent = 'Ready'; });
+btnClear.addEventListener('click', () => {
+  clearOutput();
+  if (client) enginePill.textContent = readyPillText;
+});
 
-// Auto-initialize engine on startup with baked-in model & WASM (zero path config!)
+// Auto-initialize engine on startup with baked-in model & WASM (zero path config)
 async function initEngine(): Promise<void> {
   syncUi();
   try {
@@ -189,23 +196,23 @@ async function initEngine(): Promise<void> {
         }
       },
     });
-    enginePill.textContent = `Ready · ${client.threads}T · ${(client.wasmByteLength / 1024).toFixed(0)} KB WASM`;
-    runState.textContent = 'Ready';
+    readyPillText = `${client.threads}T · ${(client.wasmByteLength / 1024).toFixed(0)} KB WASM`;
+    enginePill.textContent = readyPillText;
   } catch (err) {
-    enginePill.textContent = 'Init failed';
-    runState.textContent = err instanceof Error ? err.message : String(err);
+    enginePill.textContent = err instanceof Error ? `Init failed: ${err.message}` : 'Init failed';
   } finally {
     syncUi();
   }
 }
 
-async function runBuffer(pcm: Float32Array, label: string): Promise<void> {
+async function runBuffer(pcm: Float32Array): Promise<void> {
   if (!client || active) return;
   const mode = getMode();
   active = true;
   simAbort = false;
   clearOutput();
   syncUi();
+  setProcessingMeter(true, computeRms(pcm));
 
   if (playbackUrl) URL.revokeObjectURL(playbackUrl);
   playbackUrl = URL.createObjectURL(new Blob([encodeWav(pcm) as unknown as BlobPart], { type: 'audio/wav' }));
@@ -214,7 +221,6 @@ async function runBuffer(pcm: Float32Array, label: string): Promise<void> {
 
   try {
     if (mode === 'batch') {
-      runState.textContent = `Transcribing ${label}…`;
       commitAtMs = performance.now();
       let firstTokAt = 0;
       const res = await client.transcribe(pcm, {
@@ -234,37 +240,32 @@ async function runBuffer(pcm: Float32Array, label: string): Promise<void> {
         `${(endAt - commitAtMs).toFixed(1)} ms`,
         `${res.ttftMs.toFixed(1)} ms`,
         `${res.tokensPerSec.toFixed(0)} tok/s · ${res.xRealtime.toFixed(0)}× RT`,
-        `audio ${res.audioSec.toFixed(1)}s · 5-beam`,
       );
-      runState.textContent = 'Done';
       return;
     }
 
     // Half-Duplex or Full-Duplex simulated real-time stream
     const hopMs = 250;
     const hopSamples = Math.round((SAMPLE_RATE * hopMs) / 1000);
-    streamStartAtMs = performance.now();
-    commitAtMs = streamStartAtMs;
-    firstOutputAtMs = 0;
-    runState.textContent = mode === 'half-duplex'
-      ? `Streaming ${label} (holding text until finish)…`
-      : `Streaming ${label} live…`;
+    commitAtMs = performance.now();
 
     session = client.createSession({ ...sessionOptions(mode), onUpdate: renderStreamUpdate });
     for (let off = 0; off < pcm.length && !simAbort; off += hopSamples) {
+      const chunk = pcm.subarray(off, Math.min(pcm.length, off + hopSamples));
+      setProcessingMeter(true, computeRms(chunk));
       const t0 = performance.now();
-      await session.push(pcm.subarray(off, Math.min(pcm.length, off + hopSamples)));
+      await session.push(chunk);
       const dt = performance.now() - t0;
       if (dt < hopMs && !simAbort) await new Promise((r) => setTimeout(r, hopMs - dt));
     }
-    if (mode === 'half-duplex' || mode === 'full-duplex') commitAtMs = performance.now();
+    commitAtMs = performance.now();
     renderStreamUpdate(await session.finalize());
-    runState.textContent = 'Done';
   } catch (err) {
-    runState.textContent = `Error: ${err instanceof Error ? err.message : String(err)}`;
+    enginePill.textContent = err instanceof Error ? `Error: ${err.message}` : String(err);
   } finally {
     session = null;
     active = false;
+    setProcessingMeter(false);
     syncUi();
   }
 }
@@ -275,18 +276,17 @@ btnMic.addEventListener('click', async () => {
   // Stop & commit / finalize
   if (active) {
     simAbort = true;
-    micBar.style.width = '0%';
+    setProcessingMeter(false);
     if (recorder?.isRecording) {
       const rec = await recorder.stop();
       recorder = null;
       active = false;
       syncUi();
-      await runBuffer(rec.pcm, 'recording');
+      await runBuffer(rec.pcm);
       return;
     }
     active = false;
     commitAtMs = performance.now();
-    runState.textContent = 'Finalizing…';
     try {
       if (mic) { await mic.stop(); mic = null; }
       await pushQueue;
@@ -294,9 +294,8 @@ btnMic.addEventListener('click', async () => {
         renderStreamUpdate(await session.finalize());
         session = null;
       }
-      runState.textContent = 'Done';
     } catch (err) {
-      runState.textContent = `Error: ${err instanceof Error ? err.message : String(err)}`;
+      enginePill.textContent = err instanceof Error ? `Error: ${err.message}` : String(err);
     } finally {
       syncUi();
     }
@@ -308,49 +307,47 @@ btnMic.addEventListener('click', async () => {
   active = true;
   clearOutput();
   syncUi();
+  setProcessingMeter(true, 0);
   try {
     if (mode === 'batch') {
       recorder = new AudioRecorder();
       await recorder.start({
-        onLevel: (rms) => { micBar.style.width = `${Math.min(100, rms * 450)}%`; },
-        onProgress: (sec) => { runState.textContent = `Recording ${sec.toFixed(1)}s…`; },
+        onLevel: (rms) => setProcessingMeter(true, rms),
       });
       return;
     }
 
-    streamStartAtMs = performance.now();
-    commitAtMs = streamStartAtMs;
-    firstOutputAtMs = 0;
+    commitAtMs = performance.now();
     session = client.createSession({ ...sessionOptions(mode), onUpdate: renderStreamUpdate });
     mic = new MicrophoneCapture();
     await mic.start({
-      onLevel: (rms) => { micBar.style.width = `${Math.min(100, rms * 450)}%`; },
+      onLevel: (rms) => setProcessingMeter(true, rms),
       onChunk: (pcm16k) => {
         const s = session;
         if (!s || !active) return;
         pushQueue = pushQueue.then(() => s.push(pcm16k)).catch((err) => {
-          runState.textContent = `Stream error: ${err instanceof Error ? err.message : String(err)}`;
+          enginePill.textContent = err instanceof Error ? `Stream error: ${err.message}` : String(err);
         });
       },
     });
-    runState.textContent = mode === 'half-duplex' ? 'Listening (holding text until stop)…' : 'Listening live…';
   } catch (err) {
     active = false;
     session = null;
-    runState.textContent = `Mic error: ${err instanceof Error ? err.message : String(err)}`;
+    setProcessingMeter(false);
+    enginePill.textContent = err instanceof Error ? `Mic error: ${err.message}` : String(err);
     syncUi();
   }
 });
 
 btnSample.addEventListener('click', async () => {
   const res = await fetch(sampleWavUrl);
-  if (res.ok) await runBuffer((await decodeAudioFile(await res.arrayBuffer())).pcm, 'sample.wav');
+  if (res.ok) await runBuffer((await decodeAudioFile(await res.arrayBuffer())).pcm);
 });
 
 fileInput.addEventListener('change', async () => {
   const file = fileInput.files?.[0];
   fileInput.value = '';
-  if (file) await runBuffer((await decodeAudioFile(file)).pcm, file.name);
+  if (file) await runBuffer((await decodeAudioFile(file)).pcm);
 });
 
 void initEngine();

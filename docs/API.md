@@ -214,9 +214,9 @@ interface TranscriptUpdate {
   words: WordTiming[];      // committed words with absolute stream timestamps
   isFinal: boolean;         // true on finalize()
   stats: SessionStats;      // { passes, frontloadedPasses, frontloadedMs, finalizeMs,
-                            //   lastPassMs, lastTtftMs, tokensPerSec, totalTokens,
-                            //   meanPassMs, maxPassMs, activeWindowSec, totalAudioSec,
-                            //   trimCount, cpuPercent, realtimeMisses }
+                            //   lastPassMs, lastTtftMs, avgWordLatencyMs, tokensPerSec,
+                            //   totalTokens, meanPassMs, maxPassMs, activeWindowSec,
+                            //   totalAudioSec, trimCount, cpuPercent, realtimeMisses }
 }
 ```
 

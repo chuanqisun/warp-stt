@@ -172,6 +172,7 @@ export interface SessionStats {
   finalizeMs: number;
   lastPassMs: number;
   lastTtftMs: number;
+  avgWordLatencyMs: number;
   tokensPerSec: number;
   totalTokens: number;
   meanPassMs: number;
