@@ -64,11 +64,11 @@ Once installed, Warp STT requires no manual weight downloads and no path configu
 
 Speech recognition and audio capture stay cleanly separated across focused entry points (`warp-stt/engine`, `warp-stt/audio`, and `warp-stt/worker`). Importing `warp-stt/engine` alone brings zero browser audio code, so you can feed 16 kHz mono PCM from Web Audio, WebRTC, LiveKit, or Node.js directly into any of three modes:
 
-| Mode | Input to Output | Behavior |
-| :--- | :--- | :--- |
-| **Batch** (`transcribe`) | Full audio to full text | Runs a single batched 5-beam pass up to 30 s, then switches to `StreamAtt` windowing for longer files with optional word timestamps. |
+| Mode                                    | Input to Output                               | Behavior                                                                                                                                                                      |
+| :-------------------------------------- | :-------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Batch** (`transcribe`)                | Full audio to full text                       | Runs a single batched 5-beam pass up to 30 s, then switches to `StreamAtt` windowing for longer files with optional word timestamps.                                          |
 | **Half-Duplex** (`mode: 'half-duplex'`) | Stream audio in, hold text, then `finalize()` | Silently front-loads `StreamAtt` windows as audio arrives with **0.00% quality loss**, matching Batch bit-for-bit up to 24 s while cutting 95 s `finalize()` time by **10×**. |
-| **Full-Duplex** (`mode: 'full-duplex'`) | Stream audio in, stream text out live | Combines `SimulAlign` (`AlignAtt`, `StabilitySpan`, and `TailGuard`) with `StreamAtt` windowing behind a 3-stop preference (`'speed'`, `'balanced'`, `'quality'`). |
+| **Full-Duplex** (`mode: 'full-duplex'`) | Stream audio in, stream text out live         | Combines `SimulAlign` (`AlignAtt`, `StabilitySpan`, and `TailGuard`) with `StreamAtt` windowing behind a 3-stop preference (`'speed'`, `'balanced'`, `'quality'`).            |
 
 All three modes share one compact API on `SpeechEngine`:
 
@@ -150,11 +150,11 @@ All benchmarks below ran in WebAssembly on **Node v26.7.0 (V8 TurboFan)** and an
   </picture>
 </p>
 
-| Engine | WASM Raw / Brotli-11 | 7-Domain Speed | Median TTFT | 7-Domain WER (`5,370` w) | LS-24 WER (`475` w) | 95s Half-Duplex Finalize | 95s Full-Duplex (`251` w) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **`warp-stt` 4T MT** _(5-Beam)_ | **32.3 KB / 8.7 KB** | **180.2× RT** (`15.7×`) | **13.3 ms** | **18.96%** (`1,018`) | **3.58%** (`17`) | **86.6 ms** (`10.0×` vs Batch) | **0.80%**, `30.5 ms` mean, `0` misses |
-| **`warp-stt` 1T ST** _(5-Beam)_ | **32.2 KB / 8.6 KB** | **86.3× RT** (`7.5×`) | **36.3 ms** | **18.96%** (`1,018`) | **3.58%** (`17`) | **270.1 ms** (`7.1×` vs Batch) | **0.80%**, `75.3 ms` mean, `0` misses |
-| `cactus.wasm` 1T _(upstream 5-Beam)_ | 1,376.4 KB / 368.7 KB | 11.5× RT (`1.0×`) | 216.0 ms | 18.83% (`1,011`) | 4.21% (`20`) | - | `526 ms` mean, `21` misses |
+| Engine                               |  WASM Raw / Brotli-11 |          7-Domain Speed | Median TTFT | 7-Domain WER (`5,370` w) | LS-24 WER (`475` w) |       95s Half-Duplex Finalize |             95s Full-Duplex (`251` w) |
+| :----------------------------------- | --------------------: | ----------------------: | ----------: | -----------------------: | ------------------: | -----------------------------: | ------------------------------------: |
+| **`warp-stt` 4T MT** _(5-Beam)_      |  **32.3 KB / 8.7 KB** | **180.2× RT** (`15.7×`) | **13.3 ms** |     **18.96%** (`1,018`) |    **3.58%** (`17`) | **86.6 ms** (`10.0×` vs Batch) | **0.80%**, `30.5 ms` mean, `0` misses |
+| **`warp-stt` 1T ST** _(5-Beam)_      |  **32.2 KB / 8.6 KB** |   **86.3× RT** (`7.5×`) | **36.3 ms** |     **18.96%** (`1,018`) |    **3.58%** (`17`) | **270.1 ms** (`7.1×` vs Batch) | **0.80%**, `75.3 ms` mean, `0` misses |
+| `cactus.wasm` 1T _(upstream 5-Beam)_ | 1,376.4 KB / 368.7 KB |       11.5× RT (`1.0×`) |    216.0 ms |         18.83% (`1,011`) |        4.21% (`20`) |                              - |            `526 ms` mean, `21` misses |
 
 Across every corpus, the 1T and 4T builds produce bit-exact transcripts while cutting WASM binary size by **42.6×** relative to `cactus.wasm`. In Half-Duplex mode, clips up to 24 s match Batch bit-for-bit, and the 95-second stream preserves Batch's exact `1.99%` WER while reducing finalize wait time from `865.2 ms` to `86.6 ms`.
 
@@ -193,7 +193,7 @@ Warp STT is licensed under the **Apache License 2.0** (see [`LICENSE`](LICENSE))
 
 This repository redistributes the Apache-2.0 multilingual Whistle model weights (`models/whistle.cact`) from **Cactus Compute** ([https://huggingface.co/Cactus-Compute/whistle](https://huggingface.co/Cactus-Compute/whistle)) without using the Cactus Compute name or logo. Full redistribution notices appear in [`NOTICE`](NOTICE).
 
-## See Also
+## Warp Ecosystem
 
 - **[warp-tts](https://github.com/chuanqisun/warp-tts)**: Faster-than-light local WebAssembly neural text-to-speech for the web. Pair it with Warp STT to build complete, offline, full-duplex voice loops directly in the browser.
 
