@@ -52,5 +52,5 @@
   <rect x="210" y="298" width="504" height="9" rx="2" fill="#ff2e93" />
   <rect x="210" y="308" width="501.5" height="8" rx="2" fill="#4c4f5e" />
   <text x="722" y="310" fill="#a0a3b1" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">40.5% vs 40.3%</text>
-  <text x="28" y="358" fill="#6e7180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5">Half-Duplex matches Batch bit-exactly (0.00% WER loss on <= 24 s). Full-Duplex 95s continuous stream: 0.80% WER (2/251) at 30.5 ms mean pass, 0 misses.</text>
+  <text x="28" y="358" fill="#6e7180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5">Half-Duplex matches Batch bit-exactly (0.00% WER loss on ≤ 24 s). Full-Duplex 95s continuous stream: 0.80% WER (2/251) at 30.5 ms mean pass, 0 misses.</text>
 </svg>
