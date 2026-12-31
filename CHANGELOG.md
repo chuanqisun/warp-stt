@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.3.0
 
 - Changed: Unified the public API across `warp-stt` and `warp-tts` with conflict-free naming (`Transcriber`, `WorkerTranscriber`, `Microphone`, `Recorder`, `modelCache`, `getSttCapabilities`, `STT_SAMPLE_RATE`, `TranscriptWord`, `decodeAudio`, `resamplePcm`)
 - Added: Pull-driven `stream()` on `Transcriber` and `WorkerTranscriber`, `AsyncIterable<Float32Array>` support on `Microphone`, soft `muted` / `setMuted()` gating, `resume()`, and shared `AudioContext` / `MediaStream` / `AudioNode` composition
