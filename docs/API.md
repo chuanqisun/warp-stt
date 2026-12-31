@@ -16,8 +16,6 @@ Warp STT splits speech recognition, browser audio capture, and worker orchestrat
 
 Import `warp-stt/engine` on its own whenever your application already captures 16 kHz mono `Float32Array` PCM through Web Audio, WebRTC, LiveKit, or a Node.js stream. Add `warp-stt/audio` when you want turnkey `AudioWorklet` microphone capture, whole-clip recording, or browser audio file decoding.
 
----
-
 ## Zero-Config Bundling
 
 Initializing Warp STT requires no downloaded weights, no static-folder copies, and no URL arguments:
@@ -61,8 +59,6 @@ const engine = await SpeechEngine.create({ modelBytes });
 await engine.dispose();
 await deleteCachedModel();
 ```
-
----
 
 ## Three Transcription Modes
 
@@ -159,8 +155,6 @@ const final = await session.finalize();
 console.log(`Avg word latency: ${final.stats.avgWordLatencyMs} ms`);
 ```
 
----
-
 ## Off-Main-Thread Worker (`warp-stt/worker`)
 
 Running WebAssembly inside a dedicated Web Worker keeps UI rendering and microphone capture completely responsive. `WorkerClient` exposes the exact same `SpeechRecognizer` methods (`transcribe`, `createSession`, `dispose`) as `SpeechEngine`, so migrating an app takes only a two-line swap:
@@ -182,8 +176,6 @@ const session = stt.createSession({ mode: 'full-duplex', preset: 'balanced', onU
 ```
 
 > **Multi-threaded acceleration:** Serving your site with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` unlocks the 4-thread `SharedArrayBuffer` pool (`~180× RT`). Without those headers, Warp STT automatically loads single-threaded `warp_stt_st.wasm` (`~86× RT`) with bit-exact accuracy.
-
----
 
 ## Engine Reference (`warp-stt/engine`)
 
@@ -248,8 +240,6 @@ interface TranscriptUpdate {
 }
 ```
 
----
-
 ## Optional Audio Utilities (`warp-stt/audio`)
 
 Because `warp-stt/engine` has zero dependency on Web Audio or DOM APIs, `warp-stt/audio` is entirely optional. Import its utilities whenever you want turnkey browser audio plumbing:
@@ -258,8 +248,6 @@ Because `warp-stt/engine` has zero dependency on Web Audio or DOM APIs, `warp-st
 - **`AudioRecorder`**: Records complete utterances for Batch mode and resolves `{ pcm, durationSec, sampleRate, toWavBlob }` on `stop()`.
 - **`decodeAudioFile(source: Blob | ArrayBuffer)`**: Decodes WAV, MP3, OGG, M4A, or WebM files via `AudioContext.decodeAudioData` (using a zero-DOM parser for WAV) and resamples to 16 kHz mono PCM.
 - **PCM and WAV helpers (Browser and Node):** `resampleTo16k`, `downmixToMono`, `computeRms`, `encodeWav`, and `decodeWav`.
-
----
 
 ## Zero-Build Single-HTML (`esm.sh`)
 

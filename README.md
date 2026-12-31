@@ -107,8 +107,6 @@ import SttWorker from "warp-stt/worker-host?worker";
 const stt = await WorkerClient.create({ createWorker: () => new SttWorker() });
 ```
 
----
-
 ## Architecture
 
 ### Raw WebAssembly Runtime (Zero C / Zero Rust)
@@ -126,8 +124,6 @@ Most browser streaming pipelines cut audio on silence thresholds or drop beam se
 
 - **Full-Duplex (`SimulAlign`):** Combines `AlignAtt` acoustic right-context lag, `StabilitySpan` multi-hop hypothesis agreement, and `TailGuard` trailing-word padding. As a result, `committed` text stays strictly append-only while `pending` displays low-latency tentative words.
 - **Half-Duplex and Long Streams (`StreamAtt`):** Trims old audio frames at aligned word and sentence boundaries while retaining prefix tokens. Consequently, Half-Duplex preserves **0.00% WER loss** against Batch, and continuous 95-second Full-Duplex dictation holds **0.80% WER** (`2/251` words) with zero real-time misses.
-
----
 
 ## Benchmarks
 
@@ -162,8 +158,6 @@ All benchmarks below ran in WebAssembly on **Node v26.7.0 (V8 TurboFan)** and an
 
 Across every corpus, the 1T and 4T builds produce bit-exact transcripts while cutting WASM binary size by **42.6×** relative to `cactus.wasm`. In Half-Duplex mode, clips up to 24 s match Batch bit-for-bit, and the 95-second stream preserves Batch's exact `1.99%` WER while reducing finalize wait time from `865.2 ms` to `86.6 ms`.
 
----
-
 ## Development
 
 ```bash
@@ -176,8 +170,6 @@ npm run dev:demo                         # Launch the interactive 3-mode Vite de
 npm run build:demo                       # Build the production demo into demo/dist/
 VITE_BASE=/warp-stt/ npm run build:demo  # Build demo/dist/ for a custom subpath
 ```
-
----
 
 ## Citation
 
@@ -195,13 +187,15 @@ Machine-readable citation metadata lives in [`CITATION.cff`](CITATION.cff), whic
 }
 ```
 
----
-
 ## License and Attribution
 
 Warp STT is licensed under the **Apache License 2.0** (see [`LICENSE`](LICENSE)).
 
 This repository redistributes the Apache-2.0 multilingual Whistle model weights (`models/whistle.cact`) from **Cactus Compute** ([https://huggingface.co/Cactus-Compute/whistle](https://huggingface.co/Cactus-Compute/whistle)) without using the Cactus Compute name or logo. Full redistribution notices appear in [`NOTICE`](NOTICE).
+
+## See Also
+
+- **[warp-tts](https://github.com/chuanqisun/warp-tts)**: Faster-than-light local WebAssembly neural text-to-speech for the web. Pair it with Warp STT to build complete, offline, full-duplex voice loops directly in the browser.
 
 <p align="center">
   <img src="assets/footer-vfx.gif" alt="warp-stt: Relativistic Doppler lensing ripple animation" width="100%" />

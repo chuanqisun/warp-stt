@@ -4,8 +4,6 @@ This document records the architectural choices locked into `warp-stt`, the empi
 
 Every measurement below comes from the same reference machine (**AMD Ryzen AI 9 HX PRO 370 / Radeon 890M RADV GFX1150, Linux, Node.js v26.7.0, WABT 1.0.42**) with zero background contention.
 
----
-
 ## 1. Final Locked-In Architecture
 
 After evaluating WebGPU, WebGL2, English-only pruning, greedy and speculative decoders, and seven streaming policies, Warp STT converged on one minimal architecture:
@@ -17,8 +15,6 @@ After evaluating WebGPU, WebGL2, English-only pruning, greedy and speculative de
 | **Decoding Algorithm** | **Batched 5-Beam Search** (Joint-EOS top-5 ranking and exact `score / max(1, len)` mean log-prob normalization) | `18.96%` 7-domain TEST, `3.58%` LS-24, **`180.2× RT`** (4T), **`86.3× RT`** (1T) |
 | **Streaming Pipeline** | **`SimulAlign` (`AlignAtt`, `StabilitySpan`, `TailGuard`) and `StreamAtt`** driven by Whistle's calibrated `L4H4` cross-attention head ($R^2 = 0.985$, `100.0%` monotonic) | `0.80%` WER (`2/251`) on 95 s stream; **`30.5 ms` mean / `47.5 ms` max pass** (`11.7%` CPU, `0` RT misses on 4T) |
 | **Packaging and Demo** | Single root `package.json`, pure `tsc` library emit preserving static `new URL(..., import.meta.url)` asset bundling, minimalist high-contrast 3-mode Vite demo (`base: process.env.VITE_BASE ?? './'`) | Zero user model-path config across Vite, `esm.sh`, Node.js, and GitHub Pages (`VITE_BASE=/warp-stt/`) |
-
----
 
 ## 2. Final Standing vs. Official `cactus.wasm`
 
@@ -46,8 +42,6 @@ Per-domain WER on the 280-clip 7-domain blind TEST suite (`5,370` words) confirm
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Official `cactus.wasm` (`1T`, 5-Beam) | `4.7%` | `11.3%` | `31.8%` | `11.2%` | `20.7%` | `21.1%` | `40.3%` | **`18.83%`** (`1,011`) |
 | **`warp-stt` (`4T`/`1T`, 5-Beam)** | `4.9%` | **`10.7%`** | **`31.1%`** | `11.4%` | `21.6%` | `21.2%` | `40.5%` | **`18.96%`** (`1,018`) |
-
----
 
 ## 3. Decision 1: Keep Full Multilingual Weights Over English-Only Pruning
 
@@ -85,8 +79,6 @@ Three results sealed the decision to remove English-only variants:
 2. Dropping 3 Engram sub-tables saved only `2.25 MB` compressed while discarding six languages and injecting `orig_tok_map`, `tab_mask`, and `active_K` branches into the hot WAT Engram loop.
 3. Removing those branches lifted full multilingual throughput from `160.4× RT` to **`180.2× RT`** on 4T (and `76.1× RT` to **`86.3× RT`** on 1T), surpassing the removed English-only build on speed as well as accuracy.
 
----
-
 ## 4. Decision 2: Lock In Batched 5-Beam Search
 
 Early prototypes supported four decode strategies: `5-Beam`, `Hybrid-B4` (adaptive 2L to 8L speculative draft with 4-beam fallback), `Speculative 2L→8L` (lossless greedy draft/verify), and `Greedy 8L`. Measuring all four without contention showed that batched 5-beam delivers the best accuracy, lowest tail latency, and cleanest codebase.
@@ -105,8 +97,6 @@ Locking in batched 5-beam produced four concrete gains:
 2. **Tighter streaming tail latency (`46.0 ms` vs. `82.3 ms` peak):** `Hybrid-B4` spiked whenever fallback synchronization rebuilt the 2L draft state, whereas batched 5-beam maintains flat per-step latency.
 3. **Lower memory and simpler code:** Dropping the 2L draft ladder removed beam slot 5 (saving **`9.8 MB`** of WASM linear RAM, from `145.2 MB` down to `135.4 MB`), trimmed `src/engine.ts` from `1,735` lines to `~600` lines, and shrank the WASM binary to `32.3 KB`.
 4. **Abundant headroom:** At `180.2× RT` on 4T (`15.7×` faster than `cactus.wasm`), 5-beam consumes only `11.7%` CPU during live `250 ms`-hop streaming.
-
----
 
 ## 5. Decision 3: Raw WebAssembly vs. WebGPU and WebGL2
 
@@ -127,8 +117,6 @@ Our WAT GEMM kernels apply **Walsh-Hadamard rotated `U7` activation quantization
 - **Encoder relative L2 error vs. exact FP32:** `warp-stt` (Hadamard-`U7`) lands between **`0.75%` and `1.14%`**, whereas official `cactus.wasm` (unrotated `int8`) lands between `1.07%` and `1.43%` (cross-engine cosine similarity `0.9999`).
 - **Decoder parity on the 13 hardest clips:** Our Hadamard-`U7` decoder produced **`55` word edits** against **`57` edits** for the exact FP32 decoder reference.
 
----
-
 ## 6. Decision 4: Numerical Correctness Fixes vs. `cactus.wasm`
 
 Comparing intermediate tensors layer by layer against `cactus.wasm` exposed three subtle correctness bugs that we fixed before locking the architecture:
@@ -144,8 +132,6 @@ Comparing intermediate tensors layer by layer against `cactus.wasm` exposed thre
    - *Cause:* Inserting every top-`B` `EOS` token directly into `finished` allowed low-scoring `EOS` hypotheses to terminate beam search prematurely.
    - *Fix:* Ranked `EOS` and non-`EOS` candidates jointly by raw cumulative log-prob inside top-`B` selection, stopping only once `finished.length >= B`.
    - *Result:* 7-domain TEST WER improved from **`19.09%` to `18.96%`** (`1,018/5,370`, within `7` words of `cactus.wasm`), and LibriSpeech-24 WER dropped from **`3.79%` to `3.58%`** (`17/475`, beating `cactus.wasm`'s `4.21%`).
-
----
 
 ## 7. Decision 5: Attention-Guided Streaming (`SimulAlign` and `StreamAtt`)
 
@@ -163,8 +149,6 @@ Calibrated latency-accuracy presets (`LATENCY_PRESETS` in `src/session.ts`, meas
 | `speed` | `480 ms` | `250 ms` | `0` | `~590 ms` | `252 ms` | `1.87%` / `5.68%` |
 | `balanced` _(default)_ | `640 ms` | `750 ms` | `1` | `~948 ms` | `252 ms` | `1.50%` / `5.05%` |
 | `quality` | `960 ms` | `1,000 ms` | `2` | `~1,214 ms` | `252 ms` | `0.75%` / `4.63%` |
-
----
 
 ## 8. Decision 6: Three Modes and Zero-Loss Half-Duplex Design
 
