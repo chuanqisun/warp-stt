@@ -1,7 +1,7 @@
 {
   "name": "warp-stt",
   "displayName": "Warp STT",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Faster-than-light raw WebAssembly (WABT) Relaxed-SIMD speech recognition for the web (Batch, Half-Duplex, Full-Duplex)",
   "license": "Apache-2.0",
   "author": "Chuanqi Sun",
