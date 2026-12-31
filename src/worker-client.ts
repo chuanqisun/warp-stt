@@ -48,7 +48,11 @@ function resolveUrlForWorker(url?: string | URL): string | undefined {
 }
 
 function createDefaultModuleWorker(): { worker: Worker; blobUrl: string | null } {
-  const url = new URL(/* @vite-ignore */ './worker.js', import.meta.url);
+  const raw = new URL(/* @vite-ignore */ './worker.js', import.meta.url);
+  // esm.sh exposes the worker host export at `./worker-host.mjs` rather than `./worker.js`
+  const url = raw.hostname === 'esm.sh'
+    ? new URL(/* @vite-ignore */ './worker-host.mjs', import.meta.url)
+    : raw;
   try {
     return { worker: new Worker(url, { type: 'module' }), blobUrl: null };
   } catch {

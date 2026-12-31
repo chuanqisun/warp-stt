@@ -13,15 +13,14 @@
       <header class="topbar">
         <div class="brand">
           <svg class="logo" viewBox="0 0 128 128" width="24" height="24" fill="none" aria-hidden="true">
-            <g stroke="currentColor" stroke-width="6.5">
-              <circle cx="64" cy="64" r="52" />
-              <circle cx="72" cy="64" r="35" />
-              <circle cx="79" cy="64" r="20" />
+            <g stroke="currentColor" stroke-width="5">
+              <circle cx="64" cy="64" r="54" />
+              <circle cx="72.5" cy="64" r="37.5" />
+              <circle cx="79.5" cy="64" r="22.5" />
             </g>
-            <circle cx="84" cy="64" r="8.5" fill="currentColor" />
+            <circle cx="84.5" cy="64" r="9" fill="#ff2e93" />
           </svg>
           <h1>warp-stt</h1>
-          <span id="engine-pill" class="pill">Loading…</span>
         </div>
 
         <div class="topbar-actions">
@@ -51,6 +50,24 @@
         </div>
       </header>
 
+      <section id="model-card" class="model-card" aria-label="Model download" hidden>
+        <div class="model-card-head">
+          <div>
+            <p class="model-title">Download speech model (16.9 MB)</p>
+            <p class="hint">Runs locally in WebAssembly across 7 languages. Saved in browser cache for offline reuse and removable anytime.</p>
+          </div>
+          <div class="model-actions">
+            <button id="btn-download" class="primary" type="button">Download Model (16.9 MB)</button>
+          </div>
+        </div>
+        <div id="dl-progress" class="dl-progress" hidden>
+          <div class="progress-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="dl-bar-wrap">
+            <div id="dl-bar" class="progress-bar"></div>
+          </div>
+          <output id="dl-text" class="hint mono">0.0 / 16.9 MB</output>
+        </div>
+      </section>
+
       <section class="panel" aria-label="Transcription mode">
         <div class="mode-row">
           <div class="segmented" role="radiogroup" aria-label="Transcription mode">
@@ -64,12 +81,7 @@
               <label for="quality-slider">Preference</label>
               <output id="tradeoff-label" class="mono">Balanced</output>
             </div>
-            <input id="quality-slider" type="range" min="0" max="2" step="1" value="1" list="tradeoff-stops" />
-            <datalist id="tradeoff-stops">
-              <option value="0" label="Speed"></option>
-              <option value="1" label="Balanced"></option>
-              <option value="2" label="Quality"></option>
-            </datalist>
+            <input id="quality-slider" type="range" min="0" max="2" step="1" value="1" />
           </div>
         </div>
         <p id="mode-desc" class="hint"></p>
@@ -86,15 +98,14 @@
         <div id="meter-wrap" class="meter-wrap" aria-hidden="true" hidden>
           <div id="mic-bar" class="meter-bar"></div>
         </div>
+        <button id="btn-delete-model" class="danger-subtle" type="button" hidden>Delete Model</button>
       </section>
 
       <section class="transcript-box" aria-label="Transcript">
         <div class="transcript-head">
           <span class="label">Transcript</span>
         </div>
-        <p id="transcript" class="transcript" aria-live="polite">
-          <span id="out-committed" class="committed"></span><span id="out-pending" class="pending"></span>
-        </p>
+        <p id="transcript" class="transcript" aria-live="polite"><span id="out-committed" class="committed"></span><span id="out-pending" class="pending"></span></p>
         <audio id="playback" controls hidden></audio>
       </section>
 

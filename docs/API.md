@@ -31,9 +31,36 @@ const engine = await SpeechEngine.create(); // loads bundled model and optimal W
 Behind that single call, `src/engine.ts` references `models/whistle.cact` and `dist-wasm/warp_stt_{mt,st}.wasm` through static `new URL(..., import.meta.url)` expressions. Each target environment handles those URLs natively:
 
 - **Vite applications:** Static asset analysis emits only the single canonical Whistle model and WASM binaries into `dist/assets/`, rewriting their URLs automatically for any `base` path (including GitHub Pages subpaths).
-- **Zero-build browsers (`esm.sh`):** Importing from `https://esm.sh/warp-stt` resolves the bundled model and WASM directly from the published package.
+- **Zero-build browsers (`esm.sh`):** Importing from `https://esm.sh/warp-stt` loads the WASM binaries directly from `esm.sh` and routes `models/whistle.cact` to `cdn.jsdelivr.net/npm/warp-stt@<version>/models/whistle.cact` (because `esm.sh` strips `.cact` files during tarball extraction).
 - **Node.js:** Local `file://` URLs read the weights and WASM straight from `node_modules`.
 - **Custom hosting (optional):** Pass `modelUrl`, `modelBytes`, `wasmBaseUrl`, `wasmMtUrl`, `wasmStUrl`, or `loadWasm` only when serving assets from your own CDN or in-memory buffer.
+
+### Respectful Download Consent and Cache Management
+
+Because `models/whistle.cact` is `16.9 MB`, browser applications can ask users before downloading, display live progress, cache the weights offline in Browser Cache Storage (`warp-stt-models-v1`), and delete them on demand using the built-in helpers from `warp-stt/engine`:
+
+```ts
+import {
+  SpeechEngine,
+  MODEL_BYTE_LENGTH,
+  hasCachedModel,
+  downloadModel,
+  deleteCachedModel,
+} from 'warp-stt/engine';
+
+if (!(await hasCachedModel())) {
+  // Prompt user before fetching (MODEL_BYTE_LENGTH === 16_919_407 bytes)
+}
+
+const modelBytes = await downloadModel({
+  onProgress: ({ loaded, total }) => console.log(`${Math.round((loaded / total) * 100)}%`),
+});
+const engine = await SpeechEngine.create({ modelBytes });
+
+// Free cached browser storage anytime:
+await engine.dispose();
+await deleteCachedModel();
+```
 
 ---
 

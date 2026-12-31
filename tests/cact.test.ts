@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MODEL_BYTE_LENGTH, normalizeCdnAssetUrl } from '../src/assets.js';
 import { CACT_MAGIC, parseCactModel, TEXT_VOCAB_SIZE } from '../src/cact.js';
 import { SUPPORTED_LANGUAGES } from '../src/types.js';
 
@@ -36,5 +37,30 @@ describe('cact parser & SentencePiece tokenizer', () => {
     expect(spans[0].startFrame).toBe(4);
     expect(spans[1].text).toBe('world');
     expect(spans[1].endFrame).toBe(10);
+  });
+
+  it('matches bundled MODEL_BYTE_LENGTH and normalizes esm.sh asset URLs cleanly', () => {
+    expect(cactBytes.byteLength).toBe(MODEL_BYTE_LENGTH);
+
+    // esm.sh strips .cact on tarball unpack -> routes models/ to jsDelivr for exact published version
+    expect(
+      normalizeCdnAssetUrl(new URL('https://esm.sh/warp-stt@0.1.0/es2022/models/whistle.cact')).href,
+    ).toBe('https://cdn.jsdelivr.net/npm/warp-stt@0.1.0/models/whistle.cact');
+    expect(
+      normalizeCdnAssetUrl(new URL('https://esm.sh/v135/@scope/warp-stt@1.2.3/esnext/dist/models/whistle.cact')).href,
+    ).toBe('https://cdn.jsdelivr.net/npm/@scope/warp-stt@1.2.3/models/whistle.cact');
+
+    // esm.sh serves .wasm natively -> strips /es2022/ depth prefix while staying on esm.sh
+    expect(
+      normalizeCdnAssetUrl(new URL('https://esm.sh/warp-stt@0.1.0/es2022/dist-wasm/warp_stt_st.wasm')).href,
+    ).toBe('https://esm.sh/warp-stt@0.1.0/dist-wasm/warp_stt_st.wasm');
+
+    // Non-esm.sh URLs (Vite assets, local Node file://) remain untouched
+    expect(
+      normalizeCdnAssetUrl(new URL('https://chuanqisun.github.io/warp-stt/assets/whistle-abc.cact')).href,
+    ).toBe('https://chuanqisun.github.io/warp-stt/assets/whistle-abc.cact');
+    expect(
+      normalizeCdnAssetUrl(new URL('file:///repo/models/whistle.cact')).href,
+    ).toBe('file:///repo/models/whistle.cact');
   });
 });

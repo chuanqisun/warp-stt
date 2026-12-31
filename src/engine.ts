@@ -2,6 +2,7 @@
 // Pure WebAssembly Relaxed-SIMD Speech Recognition Engine (`warp-stt/engine`).
 // Zero DOM / Web Audio coupling: runs identically in Browsers, Web Workers, esm.sh, and Node.js.
 
+import { MODEL_BYTE_LENGTH, resolveDefaultModelUrl, resolveDefaultWasmUrl } from './assets.js';
 import {
   DEC_LAYERS,
   ENGRAM_COUNT,
@@ -94,15 +95,7 @@ export function computeWhistleGain(pcm: Float32Array): number {
   return p99 > 1e-6 ? 0.1 / p99 : 1.0;
 }
 
-function normalizeCdnAssetUrl(url: URL): URL {
-  if (url.hostname === 'esm.sh') {
-    const fixed = url.href.replace(/\/(?:es\d{4}|esnext|denonext)\/(?:.*\/)?(dist-wasm|models)\//, '/$1/');
-    if (fixed !== url.href) return new URL(fixed);
-  }
-  return url;
-}
-
-function resolveWasmUrl(filename: string, baseUrl?: string | URL): URL {
+function resolveWasmUrl(filename: 'warp_stt_mt.wasm' | 'warp_stt_st.wasm', baseUrl?: string | URL): URL {
   if (baseUrl instanceof URL) {
     const norm = baseUrl.href.endsWith('/') ? baseUrl : new URL(`${baseUrl.href}/`);
     return new URL(filename, norm);
@@ -116,15 +109,11 @@ function resolveWasmUrl(filename: string, baseUrl?: string | URL): URL {
       import.meta.url;
     return new URL(`${norm}${filename}`, origin);
   }
-  // Static `new URL(..., import.meta.url)` so Vite bundles automatically & esm.sh / Node resolve relative to package root
-  const url = filename === 'warp_stt_mt.wasm'
-    ? new URL('../dist-wasm/warp_stt_mt.wasm', import.meta.url)
-    : new URL('../dist-wasm/warp_stt_st.wasm', import.meta.url);
-  return normalizeCdnAssetUrl(url);
+  return resolveDefaultWasmUrl(filename);
 }
 
 function defaultModelUrl(): URL {
-  return normalizeCdnAssetUrl(new URL('../models/whistle.cact', import.meta.url));
+  return resolveDefaultModelUrl();
 }
 
 async function fetchBinary(
@@ -149,7 +138,8 @@ async function fetchBinary(
 
   const res = await fetch(href);
   if (!res.ok) throw new Error(`Failed to fetch ${phase} (${href}): HTTP ${res.status}`);
-  const total = Number(res.headers.get('content-length') ?? 0);
+  const headerTotal = Number(res.headers.get('content-length')) || 0;
+  const total = headerTotal || (phase === 'model' ? MODEL_BYTE_LENGTH : 0);
   if (!res.body || !onProgress) {
     const ab = await res.arrayBuffer();
     onProgress?.({ phase, loaded: ab.byteLength, total: total || ab.byteLength });
@@ -163,7 +153,7 @@ async function fetchBinary(
     if (done) break;
     chunks.push(value);
     loaded += value.byteLength;
-    onProgress({ phase, loaded, total });
+    onProgress({ phase, loaded, total: total ? Math.max(total, loaded) : 0 });
   }
   const out = new Uint8Array(loaded);
   let off = 0;

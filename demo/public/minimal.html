@@ -14,50 +14,135 @@
         padding: 0 20px;
         background: light-dark(#fff, #000);
         color: light-dark(#000, #fff);
-        font: 16px/1.6 system-ui, sans-serif;
+        font: 15px/1.6 system-ui, sans-serif;
       }
+      .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
       .modes { display: flex; gap: 16px; margin-bottom: 14px; font-size: 14px; }
+      .card {
+        border: 1px solid light-dark(#d4d4d4, #262626);
+        border-radius: 8px;
+        padding: 14px 16px;
+        margin-bottom: 16px;
+      }
+      .card[hidden], .row[hidden], button[hidden] { display: none; }
+      .muted { color: light-dark(#737373, #7a7a7a); font-size: 13px; margin: 0 0 10px; }
       button {
-        padding: 8px 18px;
-        border: 1px solid currentColor;
+        height: 34px;
+        padding: 0 14px;
+        border: 1px solid light-dark(#d4d4d4, #262626);
         border-radius: 6px;
-        background: light-dark(#000, #fff);
-        color: light-dark(#fff, #000);
-        font: 600 14px system-ui, sans-serif;
+        background: transparent;
+        color: inherit;
+        font: 500 13px/1 system-ui, sans-serif;
         cursor: pointer;
       }
+      button.primary {
+        border-color: currentColor;
+        background: light-dark(#000, #fff);
+        color: light-dark(#fff, #000);
+        font-weight: 600;
+      }
       button:disabled { opacity: 0.4; cursor: default; }
+      progress { width: 100%; height: 8px; accent-color: light-dark(#000, #fff); }
       p.out { margin-top: 18px; min-height: 72px; font-size: 18px; }
       .pending { color: light-dark(#737373, #7a7a7a); }
     </style>
   </head>
   <body>
+    <div id="consent" class="card" hidden>
+      <p class="muted">
+        Download the <strong>16.9 MB</strong> multilingual speech model to run locally in your browser.
+        Cached offline in browser storage; delete it anytime.
+      </p>
+      <div class="row" style="margin-bottom: 8px">
+        <button id="download" class="primary">Download Model (16.9 MB)</button>
+        <span id="dl-status" class="muted" style="margin: 0"></span>
+      </div>
+      <progress id="dl-bar" max="100" value="0" hidden></progress>
+    </div>
+
     <div class="modes">
       <label><input type="radio" name="mode" value="full-duplex" checked /> Full-Duplex</label>
       <label><input type="radio" name="mode" value="half-duplex" /> Half-Duplex</label>
       <label><input type="radio" name="mode" value="batch" /> Batch</label>
     </div>
-    <button id="toggle" disabled>Loading…</button>
+
+    <div class="row">
+      <button id="toggle" class="primary" disabled>Start Mic</button>
+      <button id="delete-model" hidden>Delete Model</button>
+    </div>
     <p class="out"><span id="committed"></span><span id="pending" class="pending"></span></p>
 
     <script type="module">
       // Import directly from esm.sh in any browser page (no build step required):
-      import { SpeechEngine, MicrophoneCapture, AudioRecorder } from 'https://esm.sh/warp-stt';
+      import {
+        SpeechEngine,
+        MicrophoneCapture,
+        AudioRecorder,
+        MODEL_BYTE_LENGTH,
+        hasCachedModel,
+        downloadModel,
+        deleteCachedModel,
+      } from 'https://esm.sh/warp-stt';
 
+      const consent = document.getElementById('consent');
+      const dlBtn = document.getElementById('download');
+      const dlStatus = document.getElementById('dl-status');
+      const dlBar = document.getElementById('dl-bar');
       const btn = document.getElementById('toggle');
+      const delBtn = document.getElementById('delete-model');
       const committed = document.getElementById('committed');
       const pending = document.getElementById('pending');
       const getMode = () => document.querySelector('input[name="mode"]:checked').value;
 
-      const engine = await SpeechEngine.create();
-      btn.textContent = 'Start Mic';
-      btn.disabled = false;
-
+      let engine = null;
       let mic = null;
       let recorder = null;
       let session = null;
 
+      async function initModel() {
+        dlBtn.disabled = true;
+        dlBar.hidden = false;
+        dlBar.value = 0;
+        dlStatus.textContent = 'Starting…';
+        try {
+          const modelBytes = await downloadModel({
+            onProgress: ({ loaded, total }) => {
+              const denom = total || MODEL_BYTE_LENGTH;
+              const pct = Math.min(100, Math.round((loaded / denom) * 100));
+              dlBar.value = pct;
+              dlStatus.textContent = `${(loaded / 1e6).toFixed(1)} / ${(denom / 1e6).toFixed(1)} MB (${pct}%)`;
+            },
+          });
+          dlStatus.textContent = 'Unpacking weights…';
+          engine = await SpeechEngine.create({ modelBytes });
+          consent.hidden = true;
+          btn.disabled = false;
+          delBtn.hidden = false;
+        } catch (err) {
+          dlStatus.textContent = err instanceof Error ? err.message : String(err);
+          dlBtn.disabled = false;
+        }
+      }
+
+      dlBtn.addEventListener('click', initModel);
+
+      delBtn.addEventListener('click', async () => {
+        if (mic || recorder) return;
+        if (engine) { await engine.dispose(); engine = null; }
+        await deleteCachedModel();
+        committed.textContent = '';
+        pending.textContent = '';
+        btn.disabled = true;
+        delBtn.hidden = true;
+        dlBtn.disabled = false;
+        dlBar.hidden = true;
+        dlStatus.textContent = '';
+        consent.hidden = false;
+      });
+
       btn.addEventListener('click', async () => {
+        if (!engine) return;
         if (mic || recorder) {
           btn.disabled = true;
           if (recorder) {
@@ -75,11 +160,13 @@
           }
           btn.textContent = 'Start Mic';
           btn.disabled = false;
+          delBtn.disabled = false;
           return;
         }
 
         committed.textContent = '';
         pending.textContent = '';
+        delBtn.disabled = true;
         const mode = getMode();
         if (mode === 'batch') {
           recorder = new AudioRecorder();
@@ -97,6 +184,14 @@
         }
         btn.textContent = 'Stop';
       });
+
+      // Only auto-load when already cached locally; otherwise ask user first
+      if (await hasCachedModel()) {
+        consent.hidden = false;
+        await initModel();
+      } else {
+        consent.hidden = false;
+      }
     </script>
   </body>
 </html>

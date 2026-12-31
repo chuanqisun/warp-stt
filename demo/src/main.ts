@@ -1,11 +1,15 @@
 import { AudioRecorder, MicrophoneCapture, SAMPLE_RATE, computeRms, decodeAudioFile, encodeWav } from 'warp-stt/audio';
-import type {
-  LatencyPreset,
-  RecognitionSession,
-  SessionOptions,
-  TranscriptionMode,
-  TranscriptUpdate,
-  WordTiming,
+import {
+  MODEL_BYTE_LENGTH,
+  deleteCachedModel,
+  downloadModel,
+  hasCachedModel,
+  type LatencyPreset,
+  type RecognitionSession,
+  type SessionOptions,
+  type TranscriptionMode,
+  type TranscriptUpdate,
+  type WordTiming,
 } from 'warp-stt/engine';
 import { WorkerClient } from 'warp-stt/worker';
 import SttWorker from 'warp-stt/worker-host?worker';
@@ -13,9 +17,17 @@ import sampleWavUrl from './assets/sample.wav?url';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const enginePill = $<HTMLSpanElement>('engine-pill');
 const langSelect = $<HTMLSelectElement>('language');
 const btnTheme = $<HTMLButtonElement>('btn-theme');
+
+const modelCard = $<HTMLElement>('model-card');
+const btnDownload = $<HTMLButtonElement>('btn-download');
+const dlProgress = $<HTMLDivElement>('dl-progress');
+const dlBarWrap = $<HTMLDivElement>('dl-bar-wrap');
+const dlBar = $<HTMLDivElement>('dl-bar');
+const dlText = $<HTMLOutputElement>('dl-text');
+const btnDeleteModel = $<HTMLButtonElement>('btn-delete-model');
+
 const modeRadios = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="mode"]'));
 const modeDesc = $<HTMLParagraphElement>('mode-desc');
 const tradeoffRow = $<HTMLDivElement>('tradeoff-row');
@@ -40,6 +52,7 @@ const mFinal = $<HTMLOutputElement>('m-final');
 const mTtft = $<HTMLOutputElement>('m-ttft');
 const mSpeed = $<HTMLOutputElement>('m-speed');
 
+const MODEL_MB = (MODEL_BYTE_LENGTH / 1e6).toFixed(1);
 const PRESET_STOPS: readonly LatencyPreset[] = ['speed', 'balanced', 'quality'];
 const PRESET_LABELS: Record<LatencyPreset, string> = {
   speed: 'Speed',
@@ -68,7 +81,7 @@ applyTheme(theme);
 btnTheme.addEventListener('click', () => applyTheme(theme === 'dark' ? 'light' : 'dark'));
 
 let client: WorkerClient | null = null;
-let readyPillText = 'Loading…';
+let downloading = false;
 let mic: MicrophoneCapture | null = null;
 let recorder: AudioRecorder | null = null;
 let session: RecognitionSession | null = null;
@@ -108,16 +121,33 @@ function setProcessingMeter(visible: boolean, rms = 0): void {
   micBar.style.width = visible ? `${Math.min(100, rms * 450)}%` : '0%';
 }
 
+function setDownloadProgress(loaded: number, total: number, label?: string): void {
+  const denom = total > 0 ? total : MODEL_BYTE_LENGTH;
+  const pct = Math.min(100, Math.round((loaded / denom) * 100));
+  dlBar.style.width = `${pct}%`;
+  dlBarWrap.setAttribute('aria-valuenow', String(pct));
+  dlText.textContent = label ?? `${(loaded / 1e6).toFixed(1)} / ${(denom / 1e6).toFixed(1)} MB · ${pct}%`;
+}
+
 function syncUi(): void {
   const mode = getMode();
   const ready = Boolean(client);
   const isFull = mode === 'full-duplex';
 
   modeDesc.textContent = MODE_DESC[mode];
-  tradeoffRow.hidden = !isFull;
+  tradeoffRow.classList.toggle('is-disabled', !isFull);
+  qualitySlider.disabled = !isFull;
   tradeoffLabel.textContent = PRESET_LABELS[getPreset()];
   labelPrimary.textContent = isFull ? 'Avg Latency' : 'Commit → Start';
   cardPrimary.dataset.tooltip = isFull ? TOOLTIP_AVG_LATENCY : TOOLTIP_COMMIT_START;
+
+  modelCard.hidden = ready;
+  btnDownload.disabled = downloading;
+  btnDownload.textContent = downloading ? 'Downloading…' : `Download Model (${MODEL_MB} MB)`;
+  dlProgress.hidden = !downloading;
+
+  btnDeleteModel.hidden = !ready;
+  btnDeleteModel.disabled = active;
 
   btnMic.disabled = !ready;
   btnMic.textContent = active ? (mode === 'batch' ? 'Stop & Transcribe' : 'Stop & Finalize') : 'Start Mic';
@@ -178,30 +208,53 @@ langSelect.addEventListener('change', () => {
 });
 btnClear.addEventListener('click', () => {
   clearOutput();
-  if (client) enginePill.textContent = readyPillText;
 });
 
-// Auto-initialize engine on startup with baked-in model & WASM (zero path config)
-async function initEngine(): Promise<void> {
+async function loadAndInitEngine(fromCacheOnly = false): Promise<void> {
+  if (client || downloading) return;
+  downloading = true;
+  setDownloadProgress(0, MODEL_BYTE_LENGTH, fromCacheOnly ? 'Loading from cache…' : undefined);
   syncUi();
+
   try {
-    client = await WorkerClient.create({
-      createWorker: () => new SttWorker(),
-      onProgress: ({ phase, loaded, total }) => {
-        if (phase === 'init') {
-          enginePill.textContent = 'Unpacking weights…';
-        } else {
-          const pct = total > 0 ? ` ${Math.round((loaded / total) * 100)}%` : '';
-          enginePill.textContent = `Loading ${phase}${pct}`;
-        }
+    const modelBytes = await downloadModel({
+      onProgress: ({ loaded, total }) => {
+        setDownloadProgress(loaded, total);
       },
     });
-    readyPillText = `${client.threads}T · ${(client.wasmByteLength / 1024).toFixed(0)} KB WASM`;
-    enginePill.textContent = readyPillText;
+    setDownloadProgress(modelBytes.byteLength, modelBytes.byteLength, 'Unpacking weights…');
+
+    client = await WorkerClient.create({
+      createWorker: () => new SttWorker(),
+      modelBytes,
+    });
   } catch (err) {
-    enginePill.textContent = err instanceof Error ? `Init failed: ${err.message}` : 'Init failed';
+    console.error('warp-stt init failed:', err);
   } finally {
+    downloading = false;
     syncUi();
+  }
+}
+
+btnDownload.addEventListener('click', () => void loadAndInitEngine(false));
+
+btnDeleteModel.addEventListener('click', async () => {
+  if (active) return;
+  btnDeleteModel.disabled = true;
+  if (client) {
+    await client.dispose();
+    client = null;
+  }
+  await deleteCachedModel();
+  clearOutput();
+  syncUi();
+});
+
+// Respect user bandwidth: only auto-load if already cached locally; otherwise ask first
+async function checkCacheOnStartup(): Promise<void> {
+  syncUi();
+  if (await hasCachedModel()) {
+    await loadAndInitEngine(true);
   }
 }
 
@@ -261,7 +314,7 @@ async function runBuffer(pcm: Float32Array): Promise<void> {
     commitAtMs = performance.now();
     renderStreamUpdate(await session.finalize());
   } catch (err) {
-    enginePill.textContent = err instanceof Error ? `Error: ${err.message}` : String(err);
+    console.error('warp-stt error:', err);
   } finally {
     session = null;
     active = false;
@@ -295,7 +348,7 @@ btnMic.addEventListener('click', async () => {
         session = null;
       }
     } catch (err) {
-      enginePill.textContent = err instanceof Error ? `Error: ${err.message}` : String(err);
+      console.error('warp-stt finalize error:', err);
     } finally {
       syncUi();
     }
@@ -326,7 +379,7 @@ btnMic.addEventListener('click', async () => {
         const s = session;
         if (!s || !active) return;
         pushQueue = pushQueue.then(() => s.push(pcm16k)).catch((err) => {
-          enginePill.textContent = err instanceof Error ? `Stream error: ${err.message}` : String(err);
+          console.error('warp-stt stream error:', err);
         });
       },
     });
@@ -334,7 +387,7 @@ btnMic.addEventListener('click', async () => {
     active = false;
     session = null;
     setProcessingMeter(false);
-    enginePill.textContent = err instanceof Error ? `Mic error: ${err.message}` : String(err);
+    console.error('warp-stt mic error:', err);
     syncUi();
   }
 });
@@ -350,4 +403,4 @@ fileInput.addEventListener('change', async () => {
   if (file) await runBuffer((await decodeAudioFile(file)).pcm);
 });
 
-void initEngine();
+void checkCacheOnStartup();

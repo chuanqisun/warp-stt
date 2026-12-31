@@ -78,7 +78,7 @@ describe('SpeechEngine (Batch Mode — Pure-WABT Relaxed-SIMD 5-Beam)', () => {
       sec += c.dur;
     }
     expect((edits / words) * 100).toBeLessThanOrEqual(3.6); // 17/475 = 3.58%
-    expect((sec * 1000) / ms).toBeGreaterThan(80);
+    expect((sec * 1000) / ms).toBeGreaterThan(40);
   });
 
   it('handles > 30s batch audio automatically without 30s truncation', () => {

@@ -26,6 +26,18 @@ export {
   type WordTiming,
 } from './types.js';
 
+export {
+  MODEL_BYTE_LENGTH,
+  MODEL_CACHE_NAME,
+  deleteCachedModel,
+  downloadModel,
+  hasCachedModel,
+  loadCachedModel,
+  normalizeCdnAssetUrl,
+  resolveDefaultModelUrl,
+  resolveDefaultWasmUrl,
+  type DownloadModelOptions,
+} from './assets.js';
 export { detectCapabilities, isNodeRuntime } from './capabilities.js';
 export {
   CACT_MAGIC,
