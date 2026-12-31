@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Dedicated Web Worker Host for `warp-stt` (`warp-stt/worker-host`).
-// Runs `SpeechEngine` (plus nested SharedArrayBuffer thread pool) and `TranscriptionSession` off the main thread.
+// Runs `Transcriber` (plus nested SharedArrayBuffer thread pool) and `TranscriptionSession` off the main thread.
 
-import { SpeechEngine } from "./engine.js";
+import { Transcriber } from "./engine.js";
 import type { TranscriptionSession } from "./session.js";
-import type { EngineOptions, ModelInfo, ProgressEvent, SessionOptions, TokenEvent, TranscribeOptions, TranscribeResult, TranscriptUpdate } from "./types.js";
+import type {
+  ModelInfo,
+  ProgressEvent,
+  SessionOptions,
+  TokenEvent,
+  TranscribeOptions,
+  TranscribeResult,
+  TranscriberOptions,
+  TranscriptUpdate,
+} from "./types.js";
 
-export type WorkerInitOptions = Omit<EngineOptions, "loadWasm" | "onProgress" | "wasmBaseUrl" | "modelUrl"> & {
-  modelUrl?: string;
+export type WorkerInitOptions = Omit<TranscriberOptions, "loadWasm" | "onProgress" | "wasmBaseUrl" | "model"> & {
+  model?: string | Uint8Array;
   wasmBaseUrl?: string;
 };
 
@@ -19,6 +28,7 @@ export type WorkerRequest =
   | { id: number; type: "sessionUpdate"; sessionId: number; options: Partial<Omit<SessionOptions, "onUpdate">> }
   | { id: number; type: "sessionFinalize"; sessionId: number }
   | { id: number; type: "sessionReset"; sessionId: number }
+  | { id: number; type: "sessionDispose"; sessionId: number }
   | { id: number; type: "dispose" };
 
 export type WorkerInitPayload = {
@@ -35,11 +45,27 @@ export type WorkerResponse =
   | { id: number; type: "progress"; event: ProgressEvent }
   | { id: number; type: "token"; event: TokenEvent };
 
-let engine: SpeechEngine | null = null;
+let engine: Transcriber | null = null;
 const sessions = new Map<number, TranscriptionSession>();
 
 const post = (msg: WorkerResponse): void => {
   (self as unknown as DedicatedWorkerGlobalScope).postMessage(msg);
+};
+
+const requireEngine = (): Transcriber => {
+  if (!engine) throw new Error("warp-stt worker not initialized");
+  return engine;
+};
+
+const requireSession = (id: number): TranscriptionSession => {
+  const s = sessions.get(id);
+  if (!s) throw new Error(`Session ${id} not active`);
+  return s;
+};
+
+const clearSessions = (): void => {
+  for (const s of sessions.values()) s.dispose();
+  sessions.clear();
 };
 
 self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
@@ -47,12 +73,12 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   try {
     switch (req.type) {
       case "init": {
-        sessions.clear();
+        clearSessions();
         if (engine) {
           await engine.dispose();
           engine = null;
         }
-        engine = await SpeechEngine.create({
+        engine = await Transcriber.create({
           ...req.options,
           onProgress: (event) => post({ id: req.id, type: "progress", event }),
         });
@@ -68,8 +94,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       }
 
       case "transcribe": {
-        if (!engine) throw new Error("warp-stt worker not initialized");
-        const result: TranscribeResult = engine.transcribe(req.pcm, {
+        const result: TranscribeResult = requireEngine().transcribe(req.pcm, {
           ...req.options,
           onToken: req.streamTokens ? (event) => post({ id: req.id, type: "token", event }) : undefined,
         });
@@ -77,52 +102,45 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
         break;
       }
 
-      case "sessionStart": {
-        if (!engine) throw new Error("warp-stt worker not initialized");
-        sessions.set(req.sessionId, engine.createSession(req.options ?? {}));
+      case "sessionStart":
+        sessions.set(req.sessionId, requireEngine().createSession(req.options ?? {}));
         post({ id: req.id, type: "ok" });
         break;
-      }
 
       case "sessionPush": {
-        const s = sessions.get(req.sessionId);
-        if (!s) throw new Error(`Session ${req.sessionId} not active`);
-        const update: TranscriptUpdate | null = s.push(req.pcm, req.forcePass);
+        const update: TranscriptUpdate | null = requireSession(req.sessionId).push(req.pcm, req.forcePass);
         post({ id: req.id, type: "ok", data: update });
         break;
       }
 
-      case "sessionUpdate": {
-        const s = sessions.get(req.sessionId);
-        if (!s) throw new Error(`Session ${req.sessionId} not active`);
-        s.updateOptions(req.options);
+      case "sessionUpdate":
+        requireSession(req.sessionId).update(req.options);
         post({ id: req.id, type: "ok" });
         break;
-      }
 
-      case "sessionFinalize": {
-        const s = sessions.get(req.sessionId);
-        if (!s) throw new Error(`Session ${req.sessionId} not active`);
-        const finalUpdate: TranscriptUpdate = s.finalize();
-        post({ id: req.id, type: "ok", data: finalUpdate });
+      case "sessionFinalize":
+        post({ id: req.id, type: "ok", data: requireSession(req.sessionId).finalize() });
         break;
-      }
 
-      case "sessionReset": {
+      case "sessionReset":
         sessions.get(req.sessionId)?.reset();
         post({ id: req.id, type: "ok" });
         break;
-      }
 
-      case "dispose": {
-        sessions.clear();
+      case "sessionDispose":
+        sessions.get(req.sessionId)?.dispose();
+        sessions.delete(req.sessionId);
+        post({ id: req.id, type: "ok" });
+        break;
+
+      case "dispose":
+        clearSessions();
         if (engine) {
           await engine.dispose();
           engine = null;
         }
         post({ id: req.id, type: "ok" });
         break;
-      }
     }
   } catch (err) {
     post({ id: req.id, type: "error", message: err instanceof Error ? err.message : String(err) });

@@ -3,7 +3,7 @@
 
 export const WORKLET_PROCESSOR_NAME = "warp-stt-capture";
 
-export const WORKLET_PROCESSOR_CODE = `
+export const WORKLET_PROCESSOR_CODE: string = `
 class WarpSttCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
     super();

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { decodeWav, SAMPLE_RATE } from "../src/audio.js";
+import { decodeWav, STT_SAMPLE_RATE } from "../src/audio.js";
 
 export interface TestClip {
   id: string;
@@ -70,12 +70,12 @@ export function loadLibriSpeechClips(rootDir: string): TestClip[] {
   }>;
   return items.map((c) => {
     const { pcm } = decodeWav(new Uint8Array(readFileSync(resolve(dir, c.file ?? `${c.id}.wav`))));
-    return { id: c.id, split: c.split, text: c.text, dur: c.dur ?? pcm.length / SAMPLE_RATE, pcm };
+    return { id: c.id, split: c.split, text: c.text, dur: c.dur ?? pcm.length / STT_SAMPLE_RATE, pcm };
   });
 }
 
 export function concatClips(clips: readonly TestClip[], gapSec = 0.35): { pcm: Float32Array; ref: string } {
-  const gap = Math.round(gapSec * SAMPLE_RATE);
+  const gap = Math.round(gapSec * STT_SAMPLE_RATE);
   const pcm = new Float32Array(clips.reduce((s, c) => s + c.pcm.length + gap, 0));
   for (let i = 0, off = 0; i < clips.length; i++) {
     pcm.set(clips[i].pcm, off);

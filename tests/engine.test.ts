@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { detectCapabilities } from "../src/capabilities.js";
-import { SpeechEngine, selectWasmBinary } from "../src/engine.js";
+import { getSttCapabilities } from "../src/capabilities.js";
+import { Transcriber, selectWasmBinary } from "../src/engine.js";
 import { concatClips, loadLibriSpeechClips, wordEdits } from "./helpers.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -13,19 +13,19 @@ const stSimdWasm = new Uint8Array(readFileSync(resolve(ROOT, "dist-wasm/warp_stt
 const cactBytes = new Uint8Array(readFileSync(resolve(ROOT, "models/whistle.cact")));
 const clips = loadLibriSpeechClips(ROOT);
 
-describe("SpeechEngine (Batch Mode — Pure-WABT Relaxed-SIMD 5-Beam)", () => {
-  let mtEngine: SpeechEngine;
-  let stEngine: SpeechEngine;
-  let mtSimdEngine: SpeechEngine;
-  let stSimdEngine: SpeechEngine;
+describe("Transcriber (Batch Mode — Pure-WABT Relaxed-SIMD 5-Beam)", () => {
+  let mtEngine: Transcriber;
+  let stEngine: Transcriber;
+  let mtSimdEngine: Transcriber;
+  let stSimdEngine: Transcriber;
 
   beforeAll(async () => {
-    mtEngine = new SpeechEngine(mtWasm, cactBytes, { threads: 4 });
+    mtEngine = new Transcriber(mtWasm, cactBytes, { threads: 4 });
     await mtEngine.startWorkers();
-    stEngine = new SpeechEngine(stWasm, cactBytes, { threads: 1 });
-    mtSimdEngine = new SpeechEngine(mtSimdWasm, cactBytes, { threads: 4 });
+    stEngine = new Transcriber(stWasm, cactBytes, { threads: 1 });
+    mtSimdEngine = new Transcriber(mtSimdWasm, cactBytes, { threads: 4 });
     await mtSimdEngine.startWorkers();
-    stSimdEngine = new SpeechEngine(stSimdWasm, cactBytes, { threads: 1 });
+    stSimdEngine = new Transcriber(stSimdWasm, cactBytes, { threads: 1 });
   });
 
   afterAll(async () => {
@@ -36,7 +36,7 @@ describe("SpeechEngine (Batch Mode — Pure-WABT Relaxed-SIMD 5-Beam)", () => {
   });
 
   it("detects SIMD, Relaxed SIMD, and SharedArrayBuffer capabilities", () => {
-    const caps = detectCapabilities();
+    const caps = getSttCapabilities();
     expect(caps.simd).toBe(true);
     expect(caps.relaxedSimd).toBe(true);
     expect(caps.sharedArrayBuffer).toBe(true);
@@ -115,8 +115,8 @@ describe("SpeechEngine (Batch Mode — Pure-WABT Relaxed-SIMD 5-Beam)", () => {
     expect(res.words!.length).toBeGreaterThan(100);
   });
 
-  it("supports zero-config SpeechEngine.create() auto-loading baked-in WASM and model via import.meta.url", async () => {
-    const eng = await SpeechEngine.create({ threads: 1 });
+  it("supports zero-config Transcriber.create() auto-loading baked-in WASM and model via import.meta.url", async () => {
+    const eng = await Transcriber.create({ threads: 1 });
     try {
       const r = eng.transcribe(clips[0].pcm);
       expect(wordEdits(clips[0].text, r.text).edits).toBe(0);

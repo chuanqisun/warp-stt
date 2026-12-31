@@ -2,7 +2,7 @@
 // Pure WebAssembly Relaxed-SIMD Speech Recognition Engine (`warp-stt/engine`).
 // Zero DOM / Web Audio coupling: runs identically in Browsers, Web Workers, esm.sh, and Node.js.
 
-import { MODEL_BYTE_LENGTH, resolveDefaultModelUrl, resolveDefaultWasmUrl, type WasmBinaryName } from "./assets.js";
+import { fetchBinary, resolveDefaultModelUrl, resolveWasmUrl, type WasmBinaryName } from "./assets.js";
 import {
   DEC_LAYERS,
   ENGRAM_COUNT,
@@ -18,22 +18,23 @@ import {
   type MemoryLayout,
   type Tokenizer,
 } from "./cact.js";
-import { detectCapabilities, isNodeRuntime } from "./capabilities.js";
-import { TranscriptionSession } from "./session.js";
+import { getSttCapabilities, isNodeRuntime, nowMs } from "./capabilities.js";
+import { TranscriptionSession, streamAudio } from "./session.js";
 import {
-  SAMPLE_RATE,
+  STT_SAMPLE_RATE,
   SUPPORTED_LANGUAGES,
+  type AudioInput,
   type EncodeStats,
-  type EngineOptions,
   type ModelInfo,
-  type ProgressEvent,
-  type RuntimeCapabilities,
   type SessionOptions,
-  type SpeechRecognizer,
+  type SpeechTranscriber,
+  type SttCapabilities,
   type TokenEvent,
   type TranscribeOptions,
   type TranscribeResult,
-  type WordTiming,
+  type TranscriberOptions,
+  type TranscriptUpdate,
+  type TranscriptWord,
 } from "./types.js";
 
 interface SttWasmExports {
@@ -84,8 +85,6 @@ const NODE_POOL_WORKER_URL =
       `inst.exports.worker_loop(ctrl, tid);`,
   );
 
-const nowMs = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
-
 /** Whistle's p99 20 ms-block RMS normalization gain (`target = 0.1 / p99`). */
 export function computeWhistleGain(pcm: Float32Array): number {
   const nch = Math.floor(pcm.length / 320);
@@ -106,75 +105,13 @@ export function computeWhistleGain(pcm: Float32Array): number {
 }
 
 /** Select the optimal bundled WASM binary for the detected runtime capabilities (Relaxed SIMD vs standard SIMD, MT vs ST). */
-export function selectWasmBinary(caps: Pick<RuntimeCapabilities, "simd" | "relaxedSimd" | "sharedArrayBuffer">, desiredThreads: number): WasmBinaryName {
+export function selectWasmBinary(caps: Pick<SttCapabilities, "simd" | "relaxedSimd" | "sharedArrayBuffer">, desiredThreads: number): WasmBinaryName {
   if (!caps.simd) {
     throw new Error("warp-stt requires WebAssembly SIMD support (Chrome 91+, Firefox 89+, Safari 16.4+).");
   }
   const useMt = caps.sharedArrayBuffer && desiredThreads > 1;
   if (caps.relaxedSimd) return useMt ? "warp_stt_mt.wasm" : "warp_stt_st.wasm";
   return useMt ? "warp_stt_mt_simd.wasm" : "warp_stt_st_simd.wasm";
-}
-
-function resolveWasmUrl(filename: WasmBinaryName, baseUrl?: string | URL): URL {
-  if (baseUrl instanceof URL) {
-    const norm = baseUrl.href.endsWith("/") ? baseUrl : new URL(`${baseUrl.href}/`);
-    return new URL(filename, norm);
-  }
-  if (typeof baseUrl === "string") {
-    const norm = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
-    if (/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(norm)) return new URL(filename, norm);
-    const origin = (typeof document !== "undefined" && document.baseURI) || (typeof location !== "undefined" && location.href) || import.meta.url;
-    return new URL(`${norm}${filename}`, origin);
-  }
-  return resolveDefaultWasmUrl(filename);
-}
-
-function defaultModelUrl(): URL {
-  return resolveDefaultModelUrl();
-}
-
-async function fetchBinary(url: string | URL, phase: "wasm" | "model", onProgress?: (ev: ProgressEvent) => void): Promise<Uint8Array> {
-  const href = url instanceof URL ? url.href : url;
-  if (href.startsWith("file://") && isNodeRuntime()) {
-    const fsSpec = "node:fs/promises";
-    const urlSpec = "node:url";
-    const [{ readFile }, { fileURLToPath }] = (await Promise.all([import(/* @vite-ignore */ fsSpec), import(/* @vite-ignore */ urlSpec)])) as [
-      { readFile(p: string): Promise<Uint8Array> },
-      { fileURLToPath(u: string): string },
-    ];
-    const buf = await readFile(fileURLToPath(href));
-    const out = new Uint8Array(buf.byteLength);
-    out.set(buf);
-    onProgress?.({ phase, loaded: out.byteLength, total: out.byteLength });
-    return out;
-  }
-
-  const res = await fetch(href);
-  if (!res.ok) throw new Error(`Failed to fetch ${phase} (${href}): HTTP ${res.status}`);
-  const headerTotal = Number(res.headers.get("content-length")) || 0;
-  const total = headerTotal || (phase === "model" ? MODEL_BYTE_LENGTH : 0);
-  if (!res.body || !onProgress) {
-    const ab = await res.arrayBuffer();
-    onProgress?.({ phase, loaded: ab.byteLength, total: total || ab.byteLength });
-    return new Uint8Array(ab);
-  }
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let loaded = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    loaded += value.byteLength;
-    onProgress({ phase, loaded, total: total ? Math.max(total, loaded) : 0 });
-  }
-  const out = new Uint8Array(loaded);
-  let off = 0;
-  for (const c of chunks) {
-    out.set(c, off);
-    off += c.byteLength;
-  }
-  return out;
 }
 
 /** Detect whether a compiled WASM binary declares a `shared` memory import. */
@@ -211,13 +148,13 @@ function wasmRequiresSharedMemory(wasmBytes: Uint8Array): boolean {
   return false;
 }
 
-export class SpeechEngine implements SpeechRecognizer {
+export class Transcriber implements SpeechTranscriber {
   readonly tokenizer: Tokenizer;
   readonly threads: number;
   readonly sharedMemory: boolean;
   readonly wasmByteLength: number;
   readonly initMs: number;
-  readonly sampleRate = SAMPLE_RATE;
+  readonly sampleRate = STT_SAMPLE_RATE;
   readonly modelInfo: ModelInfo;
 
   private readonly wasmBytes: Uint8Array;
@@ -233,12 +170,12 @@ export class SpeechEngine implements SpeechRecognizer {
   private workersStarted = false;
   private disposed = false;
 
-  constructor(wasmBytes: Uint8Array, cactBytes: Uint8Array, options: Pick<EngineOptions, "threads"> = {}) {
+  constructor(wasmBytes: Uint8Array, cactBytes: Uint8Array, options: Pick<TranscriberOptions, "threads"> = {}) {
     const t0 = nowMs();
     this.wasmBytes = wasmBytes;
     this.wasmByteLength = wasmBytes.byteLength;
 
-    const caps = detectCapabilities();
+    const caps = getSttCapabilities();
     if (!caps.simd) {
       throw new Error("warp-stt requires WebAssembly SIMD support (Chrome 91+, Firefox 89+, Safari 16.4+).");
     }
@@ -276,40 +213,33 @@ export class SpeechEngine implements SpeechRecognizer {
   }
 
   /**
-   * Async factory: fetches WASM (auto-selecting MT vs ST from runtime capabilities) + `.cact` weights,
+   * Async factory: fetches WASM (auto-selecting MT vs ST and Relaxed vs standard SIMD) + `.cact` weights,
    * instantiates the engine, and starts its worker pool when `threads > 1`.
    * Works out-of-the-box with zero config on `esm.sh`, CDNs, Vite, and Node.js.
    */
-  static async create(options: EngineOptions = {}): Promise<SpeechEngine> {
-    const caps = detectCapabilities();
+  static async create(options: TranscriberOptions = {}): Promise<Transcriber> {
+    const caps = getSttCapabilities();
     const desiredThreads = options.threads ?? caps.recommendedThreads;
 
     let wasmBytes = options.wasmBytes;
     if (!wasmBytes) {
       const filename = selectWasmBinary(caps, desiredThreads);
-      const explicitUrl =
-        filename === "warp_stt_mt.wasm"
-          ? options.wasmMtUrl
-          : filename === "warp_stt_st.wasm"
-            ? (options.wasmStUrl ?? options.wasmMtUrl)
-            : filename === "warp_stt_mt_simd.wasm"
-              ? options.wasmMtSimdUrl
-              : (options.wasmStSimdUrl ?? options.wasmMtSimdUrl);
-      if (explicitUrl) {
-        wasmBytes = await fetchBinary(explicitUrl, "wasm", options.onProgress);
-      } else if (options.loadWasm) {
+      if (options.loadWasm) {
         const raw = await options.loadWasm(filename);
         wasmBytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
         options.onProgress?.({ phase: "wasm", loaded: wasmBytes.byteLength, total: wasmBytes.byteLength });
       } else {
-        wasmBytes = await fetchBinary(resolveWasmUrl(filename, options.wasmBaseUrl), "wasm", options.onProgress);
+        wasmBytes = await fetchBinary(resolveWasmUrl(filename, options.wasmBaseUrl), "wasm", { onProgress: options.onProgress });
       }
     }
 
-    const modelBytes = options.modelBytes ?? (await fetchBinary(options.modelUrl ?? defaultModelUrl(), "model", options.onProgress));
+    const modelBytes =
+      options.model instanceof Uint8Array
+        ? options.model
+        : await fetchBinary(options.model ?? resolveDefaultModelUrl(), "model", { onProgress: options.onProgress });
 
     options.onProgress?.({ phase: "init", loaded: 0, total: 1 });
-    const engine = new SpeechEngine(wasmBytes, modelBytes, { threads: desiredThreads });
+    const engine = new Transcriber(wasmBytes, modelBytes, { threads: desiredThreads });
     await engine.startWorkers();
     options.onProgress?.({ phase: "init", loaded: 1, total: 1 });
     return engine;
@@ -395,6 +325,11 @@ export class SpeechEngine implements SpeechRecognizer {
     this.workersStarted = false;
   }
 
+  /** Stream 16 kHz mono Float32 PCM chunks (`AsyncIterable` or `ReadableStream`) and yield `TranscriptUpdate`s. */
+  stream(input: AudioInput, options?: SessionOptions): AsyncGenerator<TranscriptUpdate, void, void> {
+    return streamAudio(this, input, options);
+  }
+
   /** Create a `'full-duplex'` or `'half-duplex'` streaming transcription session. */
   createSession(options: SessionOptions = {}): TranscriptionSession {
     return new TranscriptionSession(this, options);
@@ -406,7 +341,7 @@ export class SpeechEngine implements SpeechRecognizer {
 
   /** Run log-mel frontend + Conv2D stem + 8-layer Conformer encoder on 16 kHz mono Float32 PCM (`<= 30 s`). */
   encode(pcm: Float32Array, options: { applyGain?: boolean } = {}): EncodeStats {
-    const n = Math.min(pcm.length, 30 * SAMPLE_RATE);
+    const n = Math.min(pcm.length, 30 * STT_SAMPLE_RATE);
     const slice = n === pcm.length ? pcm : pcm.subarray(0, n);
     new Float32Array(this.buf, this.L.pPcm, n).set(slice);
     const gain = (options.applyGain ?? true) ? computeWhistleGain(slice) : 1.0;
@@ -440,7 +375,7 @@ export class SpeechEngine implements SpeechRecognizer {
    * - `> 30 s`: automatic `StreamAtt` attention-guided windowing (no silent 30 s truncation).
    */
   transcribe(pcm: Float32Array, options: TranscribeOptions = {}): TranscribeResult {
-    if (pcm.length > 30 * SAMPLE_RATE && !(options.prefixIds && options.prefixIds.length > 0)) {
+    if (pcm.length > 30 * STT_SAMPLE_RATE && !(options.prefixIds && options.prefixIds.length > 0)) {
       return this.transcribeLongBatch(pcm, options);
     }
     return this.transcribeWindow(pcm, options);
@@ -453,10 +388,15 @@ export class SpeechEngine implements SpeechRecognizer {
       language: options.language,
       beamSize: options.beamSize,
     });
-    session.push(pcm);
-    const fin = session.finalize();
+    let fin;
+    try {
+      session.push(pcm);
+      fin = session.finalize();
+    } finally {
+      session.dispose();
+    }
     const totalMs = nowMs() - t0;
-    const audioSec = pcm.length / SAMPLE_RATE;
+    const audioSec = pcm.length / STT_SAMPLE_RATE;
     return {
       text: fin.text,
       tokenIds: [],
@@ -514,7 +454,7 @@ export class SpeechEngine implements SpeechRecognizer {
     const wantAlign = Boolean(options.timestamps);
     const onToken = options.onToken;
 
-    const audioSec = Math.min(pcm.length, 30 * SAMPLE_RATE) / SAMPLE_RATE;
+    const audioSec = Math.min(pcm.length, 30 * STT_SAMPLE_RATE) / STT_SAMPLE_RATE;
     const t0 = nowMs();
     const enc = this.encode(pcm, { applyGain: options.applyGain ?? true });
 
@@ -677,7 +617,7 @@ export class SpeechEngine implements SpeechRecognizer {
     const decodeMs = nowMs() - tDec0;
     const totalMs = nowMs() - t0;
 
-    const words: WordTiming[] | undefined = best.frames
+    const words: TranscriptWord[] | undefined = best.frames
       ? this.tokenizer.splitWordSpans(best.ids, best.frames).map((sp) => ({
           text: sp.text,
           startSec: +(sp.startFrame * 0.08).toFixed(3),

@@ -1,17 +1,14 @@
-import { AudioRecorder, MicrophoneCapture, SAMPLE_RATE, computeRms, decodeAudioFile, encodeWav } from "warp-stt/audio";
+import { Microphone, Recorder, STT_SAMPLE_RATE, computeRms, decodeAudio, encodeWav } from "warp-stt/audio";
 import {
-  MODEL_BYTE_LENGTH,
-  deleteCachedModel,
-  downloadModel,
-  hasCachedModel,
+  modelCache,
   type LatencyPreset,
   type RecognitionSession,
   type SessionOptions,
   type TranscriptionMode,
   type TranscriptUpdate,
-  type WordTiming,
+  type TranscriptWord,
 } from "warp-stt/engine";
-import { WorkerClient } from "warp-stt/worker";
+import { WorkerTranscriber } from "warp-stt/worker";
 import SttWorker from "warp-stt/worker-host?worker";
 import sampleWavUrl from "./assets/sample.wav?url";
 
@@ -53,7 +50,7 @@ const mFinal = $<HTMLOutputElement>("m-final");
 const mTtft = $<HTMLOutputElement>("m-ttft");
 const mSpeed = $<HTMLOutputElement>("m-speed");
 
-const MODEL_MB = (MODEL_BYTE_LENGTH / 1e6).toFixed(1);
+const MODEL_MB = (modelCache.byteLength / 1e6).toFixed(1);
 const PRESET_STOPS: readonly LatencyPreset[] = ["speed", "balanced", "quality"];
 const PRESET_LABELS: Record<LatencyPreset, string> = {
   speed: "Speed",
@@ -79,14 +76,13 @@ const applyTheme = (next: "light" | "dark") => {
 applyTheme(theme);
 btnTheme.addEventListener("click", () => applyTheme(theme === "dark" ? "light" : "dark"));
 
-let client: WorkerClient | null = null;
+let client: WorkerTranscriber | null = null;
 let downloading = false;
-let mic: MicrophoneCapture | null = null;
-let recorder: AudioRecorder | null = null;
+let mic: Microphone | null = null;
+let recorder: Recorder | null = null;
 let session: RecognitionSession | null = null;
 let active = false;
 let simAbort = false;
-let pushQueue: Promise<unknown> = Promise.resolve();
 let playbackUrl: string | null = null;
 let commitAtMs = 0;
 
@@ -117,7 +113,7 @@ function clearOutput(): void {
   setMetrics("—", "—", "—", "—");
 }
 
-function renderWords(words?: WordTiming[]): void {
+function renderWords(words?: TranscriptWord[]): void {
   outWords.textContent = words?.length ? words.map((w) => `[${w.startSec.toFixed(2)}s -> ${w.endSec.toFixed(2)}s] ${w.text}`).join("\n") : "";
 }
 
@@ -127,7 +123,7 @@ function setProcessingMeter(visible: boolean, rms = 0): void {
 }
 
 function setDownloadProgress(loaded: number, total: number, label?: string): void {
-  const denom = total > 0 ? total : MODEL_BYTE_LENGTH;
+  const denom = total > 0 ? total : modelCache.byteLength;
   const pct = Math.min(100, Math.round((loaded / denom) * 100));
   dlBar.style.width = `${pct}%`;
   dlBarWrap.setAttribute("aria-valuenow", String(pct));
@@ -193,11 +189,11 @@ for (const r of modeRadios) {
 qualitySlider.addEventListener("input", () => {
   tradeoffLabel.textContent = PRESET_LABELS[getPreset()];
   if (session && active && session.mode === "full-duplex") {
-    void session.updateOptions({ preset: getPreset() });
+    void session.update({ preset: getPreset() });
   }
 });
 langSelect.addEventListener("change", () => {
-  if (session && active) void session.updateOptions({ language: langSelect.value });
+  if (session && active) void session.update({ language: langSelect.value });
 });
 btnClear.addEventListener("click", () => {
   clearOutput();
@@ -207,20 +203,20 @@ async function loadAndInitEngine(fromCacheOnly = false): Promise<void> {
   if (client || downloading) return;
   downloading = true;
   setError(null);
-  setDownloadProgress(0, MODEL_BYTE_LENGTH, fromCacheOnly ? "Loading from cache…" : undefined);
+  setDownloadProgress(0, modelCache.byteLength, fromCacheOnly ? "Loading from cache…" : undefined);
   syncUi();
 
   try {
-    const modelBytes = await downloadModel({
+    const model = await modelCache.download({
       onProgress: ({ loaded, total }) => {
         setDownloadProgress(loaded, total);
       },
     });
-    setDownloadProgress(modelBytes.byteLength, modelBytes.byteLength, "Unpacking weights…");
+    setDownloadProgress(model.byteLength, model.byteLength, "Unpacking weights…");
 
-    client = await WorkerClient.create({
-      createWorker: () => new SttWorker(),
-      modelBytes,
+    client = await WorkerTranscriber.create({
+      worker: () => new SttWorker(),
+      model,
     });
   } catch (err) {
     console.error("warp-stt init failed:", err);
@@ -240,7 +236,7 @@ btnDeleteModel.addEventListener("click", async () => {
     await client.dispose();
     client = null;
   }
-  await deleteCachedModel();
+  await modelCache.clear();
   clearOutput();
   syncUi();
 });
@@ -248,7 +244,7 @@ btnDeleteModel.addEventListener("click", async () => {
 // Respect user bandwidth: only auto-load if already cached locally; otherwise ask first
 async function checkCacheOnStartup(): Promise<void> {
   syncUi();
-  if (await hasCachedModel()) {
+  if (await modelCache.has()) {
     await loadAndInitEngine(true);
   }
 }
@@ -295,7 +291,7 @@ async function runBuffer(pcm: Float32Array): Promise<void> {
 
     // Half-Duplex or Full-Duplex simulated real-time stream
     const hopMs = 250;
-    const hopSamples = Math.round((SAMPLE_RATE * hopMs) / 1000);
+    const hopSamples = Math.round((STT_SAMPLE_RATE * hopMs) / 1000);
     commitAtMs = performance.now();
 
     session = client.createSession({ ...sessionOptions(mode), onUpdate: renderStreamUpdate });
@@ -313,6 +309,7 @@ async function runBuffer(pcm: Float32Array): Promise<void> {
     console.error("warp-stt error:", err);
     setError(`Transcription failed: ${formatError(err)}`);
   } finally {
+    await session?.dispose();
     session = null;
     active = false;
     setProcessingMeter(false);
@@ -327,7 +324,7 @@ btnMic.addEventListener("click", async () => {
   if (active) {
     simAbort = true;
     setProcessingMeter(false);
-    if (recorder?.isRecording) {
+    if (recorder?.active) {
       const rec = await recorder.stop();
       recorder = null;
       active = false;
@@ -342,10 +339,14 @@ btnMic.addEventListener("click", async () => {
         await mic.stop();
         mic = null;
       }
-      await pushQueue;
       if (session) {
-        renderStreamUpdate(await session.finalize());
+        const s = session;
         session = null;
+        try {
+          renderStreamUpdate(await s.finalize());
+        } finally {
+          await s.dispose();
+        }
       }
     } catch (err) {
       console.error("warp-stt finalize error:", err);
@@ -365,7 +366,7 @@ btnMic.addEventListener("click", async () => {
   setProcessingMeter(true, 0);
   try {
     if (mode === "batch") {
-      recorder = new AudioRecorder();
+      recorder = new Recorder();
       await recorder.start({
         onLevel: (rms) => setProcessingMeter(true, rms),
       });
@@ -374,21 +375,19 @@ btnMic.addEventListener("click", async () => {
 
     commitAtMs = performance.now();
     session = client.createSession({ ...sessionOptions(mode), onUpdate: renderStreamUpdate });
-    mic = new MicrophoneCapture();
+    mic = new Microphone();
     await mic.start({
       onLevel: (rms) => setProcessingMeter(true, rms),
       onChunk: (pcm16k) => {
-        const s = session;
-        if (!s || !active) return;
-        pushQueue = pushQueue
-          .then(() => s.push(pcm16k))
-          .catch((err) => {
-            console.error("warp-stt stream error:", err);
-          });
+        if (!session || !active) return;
+        void Promise.resolve(session.push(pcm16k)).catch((err) => {
+          console.error("warp-stt stream error:", err);
+        });
       },
     });
   } catch (err) {
     active = false;
+    await session?.dispose();
     session = null;
     setProcessingMeter(false);
     console.error("warp-stt mic error:", err);
@@ -399,13 +398,13 @@ btnMic.addEventListener("click", async () => {
 
 btnSample.addEventListener("click", async () => {
   const res = await fetch(sampleWavUrl);
-  if (res.ok) await runBuffer((await decodeAudioFile(await res.arrayBuffer())).pcm);
+  if (res.ok) await runBuffer((await decodeAudio(await res.arrayBuffer())).pcm);
 });
 
 fileInput.addEventListener("change", async () => {
   const file = fileInput.files?.[0];
   fileInput.value = "";
-  if (file) await runBuffer((await decodeAudioFile(file)).pcm);
+  if (file) await runBuffer((await decodeAudio(file)).pcm);
 });
 
 void checkCacheOnStartup();

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MODEL_BYTE_LENGTH, normalizeCdnAssetUrl } from "../src/assets.js";
+import { modelCache, normalizeCdnAssetUrl } from "../src/assets.js";
 import { CACT_MAGIC, parseCactModel, TEXT_VOCAB_SIZE } from "../src/cact.js";
 import { SUPPORTED_LANGUAGES } from "../src/types.js";
 
@@ -39,8 +39,8 @@ describe("cact parser & SentencePiece tokenizer", () => {
     expect(spans[1].endFrame).toBe(10);
   });
 
-  it("matches bundled MODEL_BYTE_LENGTH and normalizes esm.sh asset URLs cleanly", () => {
-    expect(cactBytes.byteLength).toBe(MODEL_BYTE_LENGTH);
+  it("matches bundled modelCache.byteLength and normalizes esm.sh asset URLs cleanly", () => {
+    expect(cactBytes.byteLength).toBe(modelCache.byteLength);
 
     // esm.sh strips .cact on tarball unpack -> routes models/ to jsDelivr for exact published version
     expect(normalizeCdnAssetUrl(new URL("https://esm.sh/warp-stt@0.1.0/es2022/models/whistle.cact")).href).toBe(

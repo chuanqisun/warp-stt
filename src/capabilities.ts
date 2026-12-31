@@ -1,28 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
-// Runtime feature detection for WebAssembly SIMD, Relaxed SIMD, SharedArrayBuffer, and Web Audio.
+// Runtime feature detection for WebAssembly SIMD, Relaxed SIMD, SharedArrayBuffer, Workers, and AudioWorklet.
 
-import type { RuntimeCapabilities } from "./types.js";
+import type { SttCapabilities } from "./types.js";
 
 const WASM_SIMD_PROBE = new Uint8Array([
-  0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7b, 0x03, 0x02, 0x01, 0x00, 0x0a, 0x16, 0x01, 0x14, 0x00, 0xfd, 0x0c, 0,
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0b,
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 22, 1, 20, 0, 253, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11,
 ]);
 
+/** Probes Relaxed SIMD instructions used by the kernels (`i32x4.relaxed_dot_i8x16_i7x16_add_s`, `f32x4.relaxed_madd`, etc.). */
 const WASM_RELAXED_SIMD_PROBE = new Uint8Array([
-  0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7b, 0x03, 0x02, 0x01, 0x00, 0x0a, 0x3d, 0x01, 0x3b, 0x00, 0xfd, 0x0c, 0,
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xfd, 0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xfd, 0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0xfd, 0x85, 0x02, 0x0b,
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 8, 1, 96, 3, 123, 123, 123, 1, 123, 3, 2, 1, 0, 10, 30, 1, 28, 0, 32, 0, 32, 1, 32, 2, 253, 147, 2, 32, 0, 32, 1, 32, 2, 253,
+  133, 2, 253, 129, 2, 32, 2, 253, 139, 2, 11,
 ]);
+
+let cachedCapabilities: SttCapabilities | null = null;
+
+function validateWasm(bytes: Uint8Array<ArrayBuffer>): boolean {
+  try {
+    return typeof WebAssembly !== "undefined" && WebAssembly.validate(bytes);
+  } catch {
+    return false;
+  }
+}
 
 export function isNodeRuntime(): boolean {
   const g = globalThis as { process?: { versions?: { node?: string } } };
   return typeof g.process !== "undefined" && typeof g.process.versions?.node === "string";
 }
 
-export function detectCapabilities(): RuntimeCapabilities {
-  const simd = typeof WebAssembly !== "undefined" && WebAssembly.validate(WASM_SIMD_PROBE);
-  const relaxedSimd = typeof WebAssembly !== "undefined" && WebAssembly.validate(WASM_RELAXED_SIMD_PROBE);
+export function nowMs(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
 
+export function getSttCapabilities(): SttCapabilities {
+  if (cachedCapabilities) return cachedCapabilities;
+
+  const simd = validateWasm(WASM_SIMD_PROBE);
+  const relaxedSimd = simd && validateWasm(WASM_RELAXED_SIMD_PROBE);
   const isNode = isNodeRuntime();
   const coi = isNode ? true : Boolean((globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated);
   let sharedArrayBuffer = false;
@@ -34,18 +48,12 @@ export function detectCapabilities(): RuntimeCapabilities {
     }
   }
 
-  const workers = isNode || typeof Worker !== "undefined";
-  const audioWorklet =
-    typeof AudioContext !== "undefined" &&
-    typeof AudioWorkletNode !== "undefined" &&
-    typeof navigator !== "undefined" &&
-    Boolean(navigator.mediaDevices?.getUserMedia);
-
+  const workers = isNode || typeof Worker === "function";
+  const audioWorklet = typeof globalThis !== "undefined" && typeof (globalThis as { AudioWorkletNode?: unknown }).AudioWorkletNode === "function";
   const hardwareConcurrency = typeof navigator !== "undefined" && typeof navigator.hardwareConcurrency === "number" ? navigator.hardwareConcurrency : 4;
-
   const recommendedThreads = sharedArrayBuffer && workers ? Math.min(4, Math.max(1, hardwareConcurrency)) : 1;
 
-  return {
+  cachedCapabilities = {
     simd,
     relaxedSimd,
     sharedArrayBuffer,
@@ -55,4 +63,5 @@ export function detectCapabilities(): RuntimeCapabilities {
     hardwareConcurrency,
     recommendedThreads,
   };
+  return cachedCapabilities;
 }

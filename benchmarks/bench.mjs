@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { brotliCompressSync, constants } from "node:zlib";
-import { SpeechEngine, SAMPLE_RATE } from "../dist/engine-entry.js";
+import { Transcriber, STT_SAMPLE_RATE } from "../dist/engine-entry.js";
 import { decodeWav } from "../dist/audio.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -72,7 +72,7 @@ function loadClips(manifestPath, baseDir) {
   return items.map((c) => {
     const file = c.file || `${c.id}.wav`;
     const { pcm } = decodeWav(new Uint8Array(readFileSync(resolve(baseDir, file))));
-    return { ...c, pcm, dur: c.dur ?? pcm.length / SAMPLE_RATE };
+    return { ...c, pcm, dur: c.dur ?? pcm.length / STT_SAMPLE_RATE };
   });
 }
 
@@ -88,7 +88,7 @@ console.log(
 
 const ls24 = loadClips(resolve(ROOT, "data/librispeech/manifest.json"), resolve(ROOT, "data/librispeech"));
 const clean10 = ls24.filter((c) => c.split === "clean").slice(0, 10);
-const gap = Math.round(0.35 * SAMPLE_RATE);
+const gap = Math.round(0.35 * STT_SAMPLE_RATE);
 const cont95 = new Float32Array(clean10.reduce((s, c) => s + c.pcm.length + gap, 0));
 for (let i = 0, off = 0; i < clean10.length; i++) {
   cont95.set(clean10[i].pcm, off);
@@ -100,7 +100,7 @@ const diverseManifest = resolve(ROOT, "data/en_diverse/manifest.json");
 const test280 = existsSync(diverseManifest) ? loadClips(diverseManifest, resolve(ROOT, "data/en_diverse")) : null;
 
 async function runProfile(label, wasmBytes, threads) {
-  const engine = new SpeechEngine(wasmBytes, modelBytes, { threads });
+  const engine = new Transcriber(wasmBytes, modelBytes, { threads });
   await engine.startWorkers();
   engine.transcribe(ls24[0].pcm, { timestamps: true }); // warmup
 
@@ -121,7 +121,7 @@ async function runProfile(label, wasmBytes, threads) {
   // 2. Half-Duplex LS-24 (verifying 0.00% WER regression) & 95s continuous stream (verifying front-loading)
   let hdEd24 = 0,
     hdW24 = 0;
-  const chunk = Math.round(0.25 * SAMPLE_RATE);
+  const chunk = Math.round(0.25 * STT_SAMPLE_RATE);
   for (const c of ls24) {
     const s = engine.createSession({ mode: "half-duplex" });
     for (let off = 0; off < c.pcm.length; off += chunk) s.push(c.pcm.subarray(off, Math.min(c.pcm.length, off + chunk)));

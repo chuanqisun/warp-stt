@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SAMPLE_RATE } from "../src/audio.js";
-import { SpeechEngine } from "../src/engine.js";
+import { STT_SAMPLE_RATE } from "../src/audio.js";
+import { Transcriber } from "../src/engine.js";
 import { LATENCY_PRESETS, resolveSessionConfig } from "../src/session.js";
+import { WorkerTranscriber } from "../src/worker-client.js";
+import type { WorkerRequest, WorkerResponse } from "../src/worker.js";
 import { concatClips, loadLibriSpeechClips, wordEdits } from "./helpers.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -12,10 +14,10 @@ const cactBytes = new Uint8Array(readFileSync(resolve(ROOT, "models/whistle.cact
 const clips = loadLibriSpeechClips(ROOT);
 
 describe("TranscriptionSession (Half-Duplex & Full-Duplex)", () => {
-  let engine: SpeechEngine;
+  let engine: Transcriber;
 
   beforeAll(async () => {
-    engine = new SpeechEngine(mtWasm, cactBytes, { threads: 4 });
+    engine = new Transcriber(mtWasm, cactBytes, { threads: 4 });
     await engine.startWorkers();
     engine.transcribe(clips[0].pcm, { timestamps: true });
   });
@@ -43,7 +45,7 @@ describe("TranscriptionSession (Half-Duplex & Full-Duplex)", () => {
     const batchRes = engine.transcribe(clip.pcm);
     const updates: unknown[] = [];
     const hdShort = engine.createSession({ mode: "half-duplex", onUpdate: (u) => updates.push(u) });
-    const chunk = Math.round(0.25 * SAMPLE_RATE);
+    const chunk = Math.round(0.25 * STT_SAMPLE_RATE);
 
     for (let off = 0; off < clip.pcm.length; off += chunk) {
       const u = hdShort.push(clip.pcm.subarray(off, Math.min(clip.pcm.length, off + chunk)));
@@ -72,7 +74,7 @@ describe("TranscriptionSession (Half-Duplex & Full-Duplex)", () => {
 
   it("Full-Duplex: guarantees strictly immutable committed text and real speed-vs-quality latency tradeoff", () => {
     const clip = clips[5]; // 13.2s utterance
-    const chunk = Math.round(0.25 * SAMPLE_RATE);
+    const chunk = Math.round(0.25 * STT_SAMPLE_RATE);
 
     const run = (preset: "speed" | "quality") => {
       const s = engine.createSession({ mode: "full-duplex", preset });
@@ -83,7 +85,7 @@ describe("TranscriptionSession (Half-Duplex & Full-Duplex)", () => {
         if (!u) continue;
         if (prevCommitted.length > 0) expect(u.committed.startsWith(prevCommitted)).toBe(true);
         if (firstCommitMs === Infinity && u.committed.length > 0) {
-          firstCommitMs = ((off + chunk) / SAMPLE_RATE) * 1000;
+          firstCommitMs = ((off + chunk) / STT_SAMPLE_RATE) * 1000;
         }
         prevCommitted = u.committed;
       }
@@ -106,8 +108,8 @@ describe("TranscriptionSession (Half-Duplex & Full-Duplex)", () => {
   it("Full-Duplex: sustains continuous > 50s unbounded streaming via StreamAtt trimming", () => {
     const { pcm: cont, ref } = concatClips(clips.slice(0, 6));
 
-    const session = engine.createSession({ mode: "full-duplex", preset: "quality", maxWindowMs: 14_000, keepContextMs: 3_500 });
-    const chunk = Math.round(0.25 * SAMPLE_RATE);
+    const session = engine.createSession({ mode: "full-duplex", preset: "quality", tuning: { maxWindowMs: 14_000, keepContextMs: 3_500 } });
+    const chunk = Math.round(0.25 * STT_SAMPLE_RATE);
     let prev = "";
     for (let off = 0; off < cont.length; off += chunk) {
       const u = session.push(cont.subarray(off, Math.min(cont.length, off + chunk)));
@@ -122,5 +124,116 @@ describe("TranscriptionSession (Half-Duplex & Full-Duplex)", () => {
     expect(fin.stats.maxPassMs).toBeLessThan(120);
     expect(fin.stats.realtimeMisses).toBe(0);
     expect((m.edits / m.words) * 100).toBeLessThan(2.5);
+  });
+
+  it("stream() consumes AsyncIterable & ReadableStream PCM chunks, yields updates, and finalizes + disposes cleanly", async () => {
+    const clip = clips[0];
+    const chunkSize = Math.round(0.25 * STT_SAMPLE_RATE);
+
+    async function* pcmAsync(): AsyncGenerator<Float32Array> {
+      for (let off = 0; off < clip.pcm.length; off += chunkSize) {
+        yield clip.pcm.subarray(off, Math.min(clip.pcm.length, off + chunkSize));
+      }
+    }
+
+    const fdUpdates = [];
+    for await (const u of engine.stream(pcmAsync(), { mode: "full-duplex", preset: "balanced" })) {
+      fdUpdates.push(u);
+    }
+    expect(fdUpdates.length).toBeGreaterThan(1);
+    const fdLast = fdUpdates[fdUpdates.length - 1];
+    expect(fdLast.isFinal).toBe(true);
+    expect(wordEdits(clip.text, fdLast.committed).edits).toBeLessThanOrEqual(1);
+
+    const readable = new ReadableStream<Float32Array>({
+      start(controller) {
+        for (let off = 0; off < clip.pcm.length; off += chunkSize) {
+          controller.enqueue(clip.pcm.subarray(off, Math.min(clip.pcm.length, off + chunkSize)));
+        }
+        controller.close();
+      },
+    });
+    const hdUpdates = [];
+    for await (const u of engine.stream(readable, { mode: "half-duplex" })) {
+      hdUpdates.push(u);
+    }
+    expect(hdUpdates).toHaveLength(1);
+    expect(hdUpdates[0].isFinal).toBe(true);
+    expect(wordEdits(clip.text, hdUpdates[0].text).edits).toBe(0);
+  });
+
+  it("WorkerTranscriber cleans up worker on init failure, serializes session RPCs, and disposes sessions without leaking", async () => {
+    const makeMockWorker = (behavior: { failInit?: boolean; hangDispose?: boolean } = {}) => {
+      const listeners = new Map<string, Set<(ev: unknown) => void>>();
+      const posted: WorkerRequest[] = [];
+      let terminated = false;
+      const emit = (type: string, ev: unknown) => {
+        for (const fn of [...(listeners.get(type) ?? [])]) fn(ev);
+      };
+      const worker = {
+        addEventListener: (type: string, fn: (ev: unknown) => void) => {
+          let set = listeners.get(type);
+          if (!set) listeners.set(type, (set = new Set()));
+          set.add(fn);
+        },
+        removeEventListener: (type: string, fn: (ev: unknown) => void) => {
+          listeners.get(type)?.delete(fn);
+        },
+        postMessage: (msg: WorkerRequest) => {
+          posted.push(msg);
+          queueMicrotask(() => {
+            if (msg.type === "init") {
+              if (behavior.failInit) {
+                emit("message", { data: { id: msg.id, type: "error", message: "init boom" } satisfies WorkerResponse });
+                return;
+              }
+              emit("message", {
+                data: {
+                  id: msg.id,
+                  type: "ok",
+                  data: { threads: 1, sharedMemory: false, wasmByteLength: 32, initMs: 1, modelInfo: engine.modelInfo },
+                } satisfies WorkerResponse,
+              });
+            } else if (msg.type === "sessionStart" || msg.type === "sessionUpdate" || msg.type === "sessionReset" || msg.type === "sessionDispose") {
+              emit("message", { data: { id: msg.id, type: "ok" } satisfies WorkerResponse });
+            } else if (msg.type === "sessionPush") {
+              emit("message", { data: { id: msg.id, type: "ok", data: null } satisfies WorkerResponse });
+            } else if (msg.type === "sessionFinalize") {
+              emit("message", {
+                data: {
+                  id: msg.id,
+                  type: "ok",
+                  data: { mode: "full-duplex", committed: "ok", committedDelta: "ok", pending: "", text: "ok", words: [], isFinal: true, stats: {} },
+                } satisfies WorkerResponse,
+              });
+            } else if (msg.type === "dispose" && !behavior.hangDispose) {
+              emit("message", { data: { id: msg.id, type: "ok" } satisfies WorkerResponse });
+            }
+          });
+        },
+        terminate: () => {
+          terminated = true;
+        },
+      } as unknown as Worker;
+      return { worker, posted, isTerminated: () => terminated };
+    };
+
+    const failing = makeMockWorker({ failInit: true });
+    await expect(WorkerTranscriber.create({ worker: () => failing.worker })).rejects.toThrow("init boom");
+    expect(failing.isTerminated()).toBe(true);
+
+    const ok = makeMockWorker({ hangDispose: true });
+    const client = await WorkerTranscriber.create({ worker: ok.worker });
+    const session = client.createSession({ mode: "full-duplex" });
+    const p1 = session.push(new Float32Array(160));
+    const p2 = session.push(new Float32Array(160));
+    const fin = session.finalize();
+    const disp = session.dispose();
+    await Promise.all([p1, p2, fin, disp]);
+    expect(ok.posted.map((m) => m.type)).toEqual(["init", "sessionStart", "sessionPush", "sessionPush", "sessionFinalize", "sessionDispose"]);
+
+    // 3. WorkerTranscriber.dispose() does not deadlock even if worker hangs on dispose
+    await client.dispose();
+    expect(ok.isTerminated()).toBe(true);
   });
 });

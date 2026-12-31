@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <title>warp-stt — Minimal esm.sh Example</title>
+    <title>Warp STT Minimal Example</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -112,15 +112,7 @@
 
     <script type="module">
       // Import directly from esm.sh in any browser page (no build step required):
-      import {
-        SpeechEngine,
-        MicrophoneCapture,
-        AudioRecorder,
-        MODEL_BYTE_LENGTH,
-        hasCachedModel,
-        downloadModel,
-        deleteCachedModel,
-      } from "https://esm.sh/warp-stt@0.1.2";
+      import { Transcriber, Microphone, Recorder, modelCache } from "https://esm.sh/warp-stt";
 
       const consent = document.getElementById("consent");
       const dlBtn = document.getElementById("download");
@@ -132,10 +124,10 @@
       const pending = document.getElementById("pending");
       const getMode = () => document.querySelector('input[name="mode"]:checked').value;
 
-      let engine = null;
+      let stt = null;
       let mic = null;
       let recorder = null;
-      let session = null;
+      let streamTask = null;
 
       async function initModel() {
         dlBtn.disabled = true;
@@ -143,16 +135,16 @@
         dlBar.value = 0;
         dlStatus.textContent = "Starting…";
         try {
-          const modelBytes = await downloadModel({
+          const model = await modelCache.download({
             onProgress: ({ loaded, total }) => {
-              const denom = total || MODEL_BYTE_LENGTH;
+              const denom = total || modelCache.byteLength;
               const pct = Math.min(100, Math.round((loaded / denom) * 100));
               dlBar.value = pct;
               dlStatus.textContent = `${(loaded / 1e6).toFixed(1)} / ${(denom / 1e6).toFixed(1)} MB (${pct}%)`;
             },
           });
           dlStatus.textContent = "Unpacking weights…";
-          engine = await SpeechEngine.create({ modelBytes });
+          stt = await Transcriber.create({ model });
           consent.hidden = true;
           btn.disabled = false;
           delBtn.hidden = false;
@@ -166,11 +158,11 @@
 
       delBtn.addEventListener("click", async () => {
         if (mic || recorder) return;
-        if (engine) {
-          await engine.dispose();
-          engine = null;
+        if (stt) {
+          await stt.dispose();
+          stt = null;
         }
-        await deleteCachedModel();
+        await modelCache.clear();
         committed.textContent = "";
         pending.textContent = "";
         btn.disabled = true;
@@ -182,21 +174,19 @@
       });
 
       btn.addEventListener("click", async () => {
-        if (!engine) return;
+        if (!stt) return;
         if (mic || recorder) {
           btn.disabled = true;
           if (recorder) {
             const { pcm } = await recorder.stop();
             recorder = null;
-            committed.textContent = engine.transcribe(pcm).text;
+            committed.textContent = stt.transcribe(pcm).text;
             pending.textContent = "";
           } else {
             await mic.stop();
             mic = null;
-            const fin = session.finalize();
-            session = null;
-            committed.textContent = fin.committed;
-            pending.textContent = "";
+            await streamTask;
+            streamTask = null;
           }
           btn.textContent = "Start Mic";
           btn.disabled = false;
@@ -208,25 +198,36 @@
         pending.textContent = "";
         delBtn.disabled = true;
         const mode = getMode();
-        if (mode === "batch") {
-          recorder = new AudioRecorder();
-          await recorder.start();
-        } else {
-          session = engine.createSession({
-            mode,
-            onUpdate: (u) => {
-              committed.textContent = u.committed;
-              pending.textContent = u.pending ? (u.committed ? ` ${u.pending}` : u.pending) : "";
-            },
-          });
-          mic = new MicrophoneCapture();
-          await mic.start({ onChunk: (pcm16k) => session?.push(pcm16k) });
+        try {
+          if (mode === "batch") {
+            recorder = new Recorder();
+            await recorder.start();
+            btn.textContent = "Stop";
+          } else {
+            mic = new Microphone();
+            await mic.start();
+            btn.textContent = "Stop";
+            streamTask = (async () => {
+              try {
+                for await (const u of stt.stream(mic, { mode })) {
+                  committed.textContent = u.committed;
+                  pending.textContent = u.pending ? (u.committed ? ` ${u.pending}` : u.pending) : "";
+                }
+              } catch (err) {
+                committed.textContent = err instanceof Error ? err.message : String(err);
+              }
+            })();
+          }
+        } catch (err) {
+          mic = null;
+          recorder = null;
+          delBtn.disabled = false;
+          committed.textContent = err instanceof Error ? err.message : String(err);
         }
-        btn.textContent = "Stop";
       });
 
       // Only auto-load when already cached locally; otherwise ask user first
-      if (await hasCachedModel()) {
+      if (await modelCache.has()) {
         consent.hidden = false;
         await initModel();
       } else {

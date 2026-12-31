@@ -2,7 +2,7 @@
 // Pure-TypeScript `.cact` model archive parser, SentencePiece BPE tokenizer, and WASM U7 weight packer.
 // Zero DOM or Web Audio dependencies.
 
-import { SAMPLE_RATE } from "./types.js";
+import { STT_SAMPLE_RATE } from "./types.js";
 
 export const CACT_MAGIC = 0x05e12a84;
 export const TEXT_VOCAB_SIZE = 8192;
@@ -648,7 +648,7 @@ export function packModelIntoMemory(buf: ArrayBufferLike, parsed: ParsedCactMode
   const pDecDesc = allocDesc(128, decI32s);
 
   // 6. Aliased stem/encoder workspaces + compact Layer-4 alignment capture
-  const pPcm = alloc(30 * SAMPLE_RATE * 4);
+  const pPcm = alloc(30 * STT_SAMPLE_RATE * 4);
   const pMel = alloc(3008 * 80 * 4);
   const pStemOut = alloc(MAX_T_ENC * 512 * 4);
   const pEncOut = alloc(MAX_T_ENC * 512 * 4);

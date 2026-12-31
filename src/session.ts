@@ -3,16 +3,19 @@
 // - `'full-duplex'`: SimulAlign (AlignAtt + StabilitySpan + TailGuard) + StreamAtt bounded-window live text
 // - `'half-duplex'`: Zero-loss background StreamAtt front-loading while holding text until `finalize()`
 
-import type { SpeechEngine } from "./engine.js";
+import { nowMs } from "./capabilities.js";
+import type { Transcriber } from "./engine.js";
 import {
-  SAMPLE_RATE,
+  STT_SAMPLE_RATE,
+  type AudioInput,
   type LatencyPreset,
   type RecognitionSession,
   type SessionOptions,
   type SessionStats,
+  type SpeechTranscriber,
   type StreamMode,
   type TranscriptUpdate,
-  type WordTiming,
+  type TranscriptWord,
 } from "./types.js";
 
 export interface ResolvedSessionConfig {
@@ -78,22 +81,23 @@ export function resolveSessionConfig(options: SessionOptions = {}): ResolvedSess
   const mode: StreamMode = options.mode ?? "full-duplex";
   const preset: LatencyPreset = options.preset ?? "balanced";
   const base = LATENCY_PRESETS[preset] ?? LATENCY_PRESETS.balanced;
+  const t = options.tuning;
   const isHalf = mode === "half-duplex";
   return {
     mode,
     preset,
     language: options.language ?? "en",
     beamSize: Math.max(1, Math.min(5, Math.round(options.beamSize ?? 5))),
-    hopMs: Math.max(80, options.hopMs ?? base.hopMs),
-    commitLagMs: Math.max(160, options.commitLagMs ?? (isHalf ? 1_600 : base.commitLagMs)),
-    stabilitySpanMs: Math.max(0, options.stabilitySpanMs ?? base.stabilitySpanMs),
-    tailGuardWords: Math.max(0, options.tailGuardWords ?? base.tailGuardWords),
-    tailPadFrames: Math.max(0, options.tailPadFrames ?? base.tailPadFrames),
-    minStartMs: Math.max(0, options.minStartMs ?? base.minStartMs),
-    maxWindowMs: Math.min(28_000, Math.max(6_000, options.maxWindowMs ?? (isHalf ? 24_000 : base.maxWindowMs))),
-    keepContextMs: Math.max(1_000, options.keepContextMs ?? (isHalf ? 4_000 : base.keepContextMs)),
+    hopMs: Math.max(80, t?.hopMs ?? base.hopMs),
+    commitLagMs: Math.max(160, t?.commitLagMs ?? (isHalf ? 1_600 : base.commitLagMs)),
+    stabilitySpanMs: Math.max(0, t?.stabilitySpanMs ?? base.stabilitySpanMs),
+    tailGuardWords: Math.max(0, t?.tailGuardWords ?? base.tailGuardWords),
+    tailPadFrames: Math.max(0, t?.tailPadFrames ?? base.tailPadFrames),
+    minStartMs: Math.max(0, t?.minStartMs ?? base.minStartMs),
+    maxWindowMs: Math.min(28_000, Math.max(6_000, t?.maxWindowMs ?? (isHalf ? 24_000 : base.maxWindowMs))),
+    keepContextMs: Math.max(1_000, t?.keepContextMs ?? (isHalf ? 4_000 : base.keepContextMs)),
     endpointSilenceMs: Math.max(0, options.endpointSilenceMs ?? 0),
-    silenceRmsThreshold: options.silenceRmsThreshold ?? 0.008,
+    silenceRmsThreshold: t?.silenceRmsThreshold ?? 0.008,
   };
 }
 
@@ -113,12 +117,32 @@ function joinText(segments: readonly string[], extra = ""): string {
     .trim();
 }
 
+function createMetrics() {
+  return {
+    passes: 0,
+    frontloadedPasses: 0,
+    frontloadedMs: 0,
+    finalizeMs: 0,
+    totalComputeMs: 0,
+    totalDecodeMs: 0,
+    totalTokens: 0,
+    lastPassMs: 0,
+    lastTtftMs: 0,
+    lastTokensPerSec: 0,
+    wordLatencySumMs: 0,
+    wordLatencyCount: 0,
+    maxPassMs: 0,
+    trimCount: 0,
+    realtimeMisses: 0,
+  };
+}
+
 export class TranscriptionSession implements RecognitionSession {
-  private readonly engine: SpeechEngine;
+  private readonly engine: Transcriber;
   private config: ResolvedSessionConfig;
   private onUpdate?: (update: TranscriptUpdate) => void;
 
-  private pcmBuf = new Float32Array(30 * SAMPLE_RATE);
+  private pcmBuf = new Float32Array(30 * STT_SAMPLE_RATE);
   private pcmLen = 0;
   private samplesSincePass = 0;
   private windowOriginSamples = 0;
@@ -127,28 +151,13 @@ export class TranscriptionSession implements RecognitionSession {
   private archivedSegments: string[] = [];
   private activeCommittedIds: number[] = [];
   private activeCommittedFrames: number[] = [];
-  private committedWords: WordTiming[] = [];
+  private committedWords: TranscriptWord[] = [];
   private lastEmittedCommitted = "";
   private passHistory: Array<{ windowAudioMs: number; ids: number[] }> = [];
   private trailingSilenceSamples = 0;
+  private m = createMetrics();
 
-  private passes = 0;
-  private frontloadedPasses = 0;
-  private frontloadedMs = 0;
-  private finalizeMs = 0;
-  private totalComputeMs = 0;
-  private totalDecodeMs = 0;
-  private totalTokens = 0;
-  private lastPassMs = 0;
-  private lastTtftMs = 0;
-  private lastTokensPerSec = 0;
-  private wordLatencySumMs = 0;
-  private wordLatencyCount = 0;
-  private maxPassMs = 0;
-  private trimCount = 0;
-  private realtimeMisses = 0;
-
-  constructor(engine: SpeechEngine, options: SessionOptions = {}) {
+  constructor(engine: Transcriber, options: SessionOptions = {}) {
     this.engine = engine;
     this.config = resolveSessionConfig(options);
     this.onUpdate = options.onUpdate;
@@ -162,60 +171,53 @@ export class TranscriptionSession implements RecognitionSession {
     return this.config;
   }
 
-  updateOptions(options: Partial<SessionOptions>): void {
-    const base = options.preset
-      ? {
-          mode: this.config.mode,
-          language: this.config.language,
-          beamSize: this.config.beamSize,
-          endpointSilenceMs: this.config.endpointSilenceMs,
+  update(options: Partial<SessionOptions>): void {
+    const baseTuning = options.preset
+      ? undefined
+      : {
+          hopMs: this.config.hopMs,
+          commitLagMs: this.config.commitLagMs,
+          stabilitySpanMs: this.config.stabilitySpanMs,
+          tailGuardWords: this.config.tailGuardWords,
+          tailPadFrames: this.config.tailPadFrames,
+          minStartMs: this.config.minStartMs,
+          maxWindowMs: this.config.maxWindowMs,
+          keepContextMs: this.config.keepContextMs,
           silenceRmsThreshold: this.config.silenceRmsThreshold,
-        }
-      : this.config;
-    this.config = resolveSessionConfig({ ...base, ...options, mode: this.config.mode });
+        };
+    this.config = resolveSessionConfig({
+      mode: this.config.mode,
+      preset: options.preset ?? this.config.preset,
+      language: options.language ?? this.config.language,
+      beamSize: options.beamSize ?? this.config.beamSize,
+      endpointSilenceMs: options.endpointSilenceMs ?? this.config.endpointSilenceMs,
+      tuning: { ...baseTuning, ...options.tuning },
+    });
     if (options.onUpdate !== undefined) this.onUpdate = options.onUpdate;
   }
 
   reset(): void {
-    this.pcmLen = 0;
-    this.samplesSincePass = 0;
-    this.windowOriginSamples = 0;
-    this.totalIngestedSamples = 0;
+    this.pcmLen = this.samplesSincePass = this.windowOriginSamples = this.totalIngestedSamples = this.trailingSilenceSamples = 0;
     this.archivedSegments = [];
     this.activeCommittedIds = [];
     this.activeCommittedFrames = [];
     this.committedWords = [];
     this.lastEmittedCommitted = "";
     this.passHistory = [];
-    this.trailingSilenceSamples = 0;
-    this.passes = 0;
-    this.frontloadedPasses = 0;
-    this.frontloadedMs = 0;
-    this.finalizeMs = 0;
-    this.totalComputeMs = 0;
-    this.totalDecodeMs = 0;
-    this.totalTokens = 0;
-    this.lastPassMs = 0;
-    this.lastTtftMs = 0;
-    this.lastTokensPerSec = 0;
-    this.wordLatencySumMs = 0;
-    this.wordLatencyCount = 0;
-    this.maxPassMs = 0;
-    this.trimCount = 0;
-    this.realtimeMisses = 0;
+    this.m = createMetrics();
   }
 
-  /**
-   * Append 16 kHz mono Float32 PCM audio.
-   * - In `'full-duplex'`: runs `SimulAlign` every `hopMs` and emits live `TranscriptUpdate`s.
-   * - In `'half-duplex'`: buffers audio and silently front-loads attention-guided `StreamAtt`
-   *   window passes at `maxWindowMs` (zero quality loss) while returning `null` until `finalize()`.
-   */
+  dispose(): void {
+    this.reset();
+    this.onUpdate = undefined;
+    this.pcmBuf = new Float32Array(0);
+  }
+
   push(pcmChunk: Float32Array, forcePass = false): TranscriptUpdate | null {
     if (pcmChunk.length === 0 && !forcePass) return null;
 
     if (this.config.mode === "half-duplex") {
-      const maxWinSamples = Math.round((SAMPLE_RATE * this.config.maxWindowMs) / 1000);
+      const maxWinSamples = Math.round((STT_SAMPLE_RATE * this.config.maxWindowMs) / 1000);
       let off = 0;
       while (off < pcmChunk.length) {
         const take = Math.min(pcmChunk.length - off, maxWinSamples - this.pcmLen);
@@ -223,14 +225,12 @@ export class TranscriptionSession implements RecognitionSession {
         this.pcmLen += take;
         this.totalIngestedSamples += take;
         off += take;
-        if (this.pcmLen >= maxWinSamples) {
-          this.runHalfDuplexFrontload();
-        }
+        if (this.pcmLen >= maxWinSamples) this.runHalfDuplexFrontload();
       }
       return null;
     }
 
-    const hopSamples = Math.round((SAMPLE_RATE * this.config.hopMs) / 1000);
+    const hopSamples = Math.round((STT_SAMPLE_RATE * this.config.hopMs) / 1000);
     const maxCap = this.pcmBuf.length;
     let off = 0;
     let lastUpdate: TranscriptUpdate | null = null;
@@ -243,7 +243,6 @@ export class TranscriptionSession implements RecognitionSession {
       this.samplesSincePass += take;
       this.totalIngestedSamples += take;
       off += take;
-
       this.trailingSilenceSamples = rms(sub) < this.config.silenceRmsThreshold ? this.trailingSilenceSamples + take : 0;
 
       if (this.samplesSincePass >= hopSamples || this.pcmLen >= maxCap) {
@@ -259,6 +258,15 @@ export class TranscriptionSession implements RecognitionSession {
     return lastUpdate;
   }
 
+  private decodeWindow(slice: Float32Array) {
+    return this.engine.transcribe(slice, {
+      language: this.config.language,
+      beamSize: this.config.beamSize,
+      prefixIds: this.activeCommittedIds,
+      timestamps: true,
+    });
+  }
+
   private commitPrefix(ids: readonly number[], frames: readonly number[] | undefined, newEnd: number, passComputeMs: number): void {
     if (newEnd <= this.activeCommittedIds.length) return;
     this.appendCommittedWords(ids, frames, this.activeCommittedIds.length, newEnd, passComputeMs);
@@ -266,33 +274,21 @@ export class TranscriptionSession implements RecognitionSession {
     this.activeCommittedFrames = frames ? frames.slice(0, newEnd) : new Array(newEnd).fill(0);
   }
 
-  /** Finish audio input, decode the remaining tail, and return the complete final transcript. */
   finalize(): TranscriptUpdate {
     if (this.pcmLen === 0) return this.buildUpdate("", true);
-    const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
-    const res = this.engine.transcribe(this.pcmBuf.subarray(0, this.pcmLen), {
-      language: this.config.language,
-      beamSize: this.config.beamSize,
-      prefixIds: this.activeCommittedIds,
-      timestamps: true,
-    });
-    this.finalizeMs = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
+    const t0 = nowMs();
+    const res = this.decodeWindow(this.pcmBuf.subarray(0, this.pcmLen));
+    this.m.finalizeMs = nowMs() - t0;
     this.recordPass(res, true);
-    this.commitPrefix(res.tokenIds, res.tokenFrames, res.tokenIds.length, this.finalizeMs);
+    this.commitPrefix(res.tokenIds, res.tokenFrames, res.tokenIds.length, this.m.finalizeMs);
     return this.buildUpdate("", true);
   }
 
-  /** Half-duplex background window pass: decodes full window, commits deep-lag tokens, trims via StreamAtt. */
   private runHalfDuplexFrontload(): void {
-    const res = this.engine.transcribe(this.pcmBuf.subarray(0, this.pcmLen), {
-      language: this.config.language,
-      beamSize: this.config.beamSize,
-      prefixIds: this.activeCommittedIds,
-      timestamps: true,
-    });
+    const res = this.decodeWindow(this.pcmBuf.subarray(0, this.pcmLen));
     this.recordPass(res, true);
-    this.frontloadedPasses++;
-    this.frontloadedMs += res.totalMs;
+    this.m.frontloadedPasses++;
+    this.m.frontloadedMs += res.totalMs;
 
     const tokenFrames = res.tokenFrames ?? new Array<number>(res.tokenIds.length).fill(0);
     const spans = this.engine.tokenizer.splitWordSpans(res.tokenIds, tokenFrames);
@@ -311,18 +307,13 @@ export class TranscriptionSession implements RecognitionSession {
 
   private runFullDuplexPass(isFinal: boolean): TranscriptUpdate {
     const slice = this.pcmBuf.subarray(0, this.pcmLen);
-    const windowAudioMs = (this.pcmLen / SAMPLE_RATE) * 1000;
+    const windowAudioMs = (this.pcmLen / STT_SAMPLE_RATE) * 1000;
 
     if (!isFinal && this.activeCommittedIds.length === 0 && rms(slice) < this.config.silenceRmsThreshold * 0.5) {
       return this.buildUpdate("", false);
     }
 
-    const res = this.engine.transcribe(slice, {
-      language: this.config.language,
-      beamSize: this.config.beamSize,
-      prefixIds: this.activeCommittedIds,
-      timestamps: true,
-    });
+    const res = this.decodeWindow(slice);
     this.recordPass(res, isFinal);
 
     const tokenFrames = res.tokenFrames ?? new Array<number>(res.tokenIds.length).fill(0);
@@ -330,7 +321,6 @@ export class TranscriptionSession implements RecognitionSession {
     this.passHistory.push({ windowAudioMs, ids: res.tokenIds });
     if (this.passHistory.length > 32) this.passHistory.shift();
 
-    // 1. SimulAlign Commit Policy (AlignAtt + StabilitySpan + TailGuard)
     const lagFrames = Math.max(2, Math.round(this.config.commitLagMs / 80));
     const canCommit = windowAudioMs >= this.config.minStartMs || this.activeCommittedIds.length > 0 || this.archivedSegments.length > 0;
 
@@ -373,12 +363,11 @@ export class TranscriptionSession implements RecognitionSession {
     const pendingIds = res.tokenIds.slice(this.activeCommittedIds.length);
     const pendingText = this.engine.tokenizer.decode(pendingIds);
 
-    // 2. Conversational Pause Endpointing OR StreamAtt Bounded-Window Trimming
-    const endpointSamples = Math.round((SAMPLE_RATE * this.config.endpointSilenceMs) / 1000);
+    const endpointSamples = Math.round((STT_SAMPLE_RATE * this.config.endpointSilenceMs) / 1000);
     if (endpointSamples > 0 && this.trailingSilenceSamples >= endpointSamples && pendingIds.length === 0 && this.activeCommittedIds.length > 0) {
       const seg = this.engine.tokenizer.decode(this.activeCommittedIds).trim();
       if (seg) this.archivedSegments.push(seg);
-      const keepTail = Math.min(this.pcmLen, Math.round(0.32 * SAMPLE_RATE));
+      const keepTail = Math.min(this.pcmLen, Math.round(0.32 * STT_SAMPLE_RATE));
       const drop = this.pcmLen - keepTail;
       if (drop > 0) {
         this.pcmBuf.copyWithin(0, drop, this.pcmLen);
@@ -388,15 +377,14 @@ export class TranscriptionSession implements RecognitionSession {
       this.activeCommittedIds = [];
       this.activeCommittedFrames = [];
       this.passHistory = [];
-      this.trimCount++;
-    } else if (this.pcmLen >= Math.round((SAMPLE_RATE * this.config.maxWindowMs) / 1000)) {
+      this.m.trimCount++;
+    } else if (this.pcmLen >= Math.round((STT_SAMPLE_RATE * this.config.maxWindowMs) / 1000)) {
       this.performStreamAttTrim(res.encode.encoderFrames);
     }
 
     return this.buildUpdate(pendingText, false);
   }
 
-  /** StreamAtt attention-guided trim at best inter-word pause / sentence boundary. */
   private performStreamAttTrim(tEnc: number): void {
     if (this.activeCommittedIds.length === 0) {
       const drop = Math.floor(this.pcmLen / 2);
@@ -404,7 +392,7 @@ export class TranscriptionSession implements RecognitionSession {
       this.pcmLen -= drop;
       this.windowOriginSamples += drop;
       this.passHistory = [];
-      this.trimCount++;
+      this.m.trimCount++;
       return;
     }
 
@@ -435,7 +423,7 @@ export class TranscriptionSession implements RecognitionSession {
     const endFr = commSpans[bestW].endFrame;
     const nextStartFr = commSpans[bestW + 1].startFrame;
     const cutFr = Math.max(1, Math.min(nextStartFr - 1, Math.round(0.5 * (endFr + nextStartFr))));
-    const cutSamples = Math.min(this.pcmLen - 1600, Math.round(cutFr * 0.08 * SAMPLE_RATE));
+    const cutSamples = Math.min(this.pcmLen - 1600, Math.round(cutFr * 0.08 * STT_SAMPLE_RATE));
     if (cutSamples <= 0) return;
 
     this.pcmBuf.copyWithin(0, cutSamples, this.pcmLen);
@@ -443,23 +431,24 @@ export class TranscriptionSession implements RecognitionSession {
     this.windowOriginSamples += cutSamples;
     this.activeCommittedIds = this.activeCommittedIds.slice(cutTokIdx);
     this.activeCommittedFrames = this.activeCommittedFrames.slice(cutTokIdx).map((f) => Math.max(0, f - cutFr));
-    this.passHistory = [{ windowAudioMs: (this.pcmLen / SAMPLE_RATE) * 1000, ids: this.activeCommittedIds.slice() }];
-    this.trimCount++;
+    this.passHistory = [{ windowAudioMs: (this.pcmLen / STT_SAMPLE_RATE) * 1000, ids: this.activeCommittedIds.slice() }];
+    this.m.trimCount++;
   }
 
   private recordPass(
     res: { totalMs: number; decodeMs: number; ttftMs: number; tokensPerSec: number; tokenIds: readonly number[] },
     isBackgroundOrFinal: boolean,
   ): void {
-    this.passes++;
-    this.lastPassMs = res.totalMs;
-    this.lastTtftMs = res.ttftMs;
-    this.lastTokensPerSec = res.tokensPerSec;
-    this.totalComputeMs += res.totalMs;
-    this.totalDecodeMs += res.decodeMs;
-    this.totalTokens += res.tokenIds.length + 1;
-    if (res.totalMs > this.maxPassMs) this.maxPassMs = res.totalMs;
-    if (!isBackgroundOrFinal && res.totalMs > this.config.hopMs) this.realtimeMisses++;
+    const m = this.m;
+    m.passes++;
+    m.lastPassMs = res.totalMs;
+    m.lastTtftMs = res.ttftMs;
+    m.lastTokensPerSec = res.tokensPerSec;
+    m.totalComputeMs += res.totalMs;
+    m.totalDecodeMs += res.decodeMs;
+    m.totalTokens += res.tokenIds.length + 1;
+    if (res.totalMs > m.maxPassMs) m.maxPassMs = res.totalMs;
+    if (!isBackgroundOrFinal && res.totalMs > this.config.hopMs) m.realtimeMisses++;
   }
 
   private appendCommittedWords(
@@ -470,44 +459,39 @@ export class TranscriptionSession implements RecognitionSession {
     passComputeMs: number,
   ): void {
     if (toIdx <= fromIdx) return;
-    const originSec = this.windowOriginSamples / SAMPLE_RATE;
-    const streamNowMs = (this.totalIngestedSamples / SAMPLE_RATE) * 1000;
+    const originSec = this.windowOriginSamples / STT_SAMPLE_RATE;
+    const streamNowMs = (this.totalIngestedSamples / STT_SAMPLE_RATE) * 1000;
     const spans = this.engine.tokenizer.splitWordSpans(ids.slice(fromIdx, toIdx), tokenFrames ? tokenFrames.slice(fromIdx, toIdx) : null);
     for (const sp of spans) {
       const startSec = +(originSec + sp.startFrame * 0.08).toFixed(3);
       const endSec = +(originSec + (sp.endFrame + 1) * 0.08).toFixed(3);
-      this.wordLatencySumMs += Math.max(0, streamNowMs - endSec * 1000) + passComputeMs;
-      this.wordLatencyCount++;
-      this.committedWords.push({
-        text: sp.text,
-        startSec,
-        endSec,
-        startTokenIndex: fromIdx + sp.startIdx,
-        endTokenIndex: fromIdx + sp.endIdx,
-      });
+      this.m.wordLatencySumMs += Math.max(0, streamNowMs - endSec * 1000) + passComputeMs;
+      this.m.wordLatencyCount++;
+      this.committedWords.push({ text: sp.text, startSec, endSec, startTokenIndex: fromIdx + sp.startIdx, endTokenIndex: fromIdx + sp.endIdx });
     }
   }
 
   private snapshotStats(): SessionStats {
-    const totalAudioMs = (this.totalIngestedSamples / SAMPLE_RATE) * 1000;
-    const avgTps = this.totalDecodeMs > 0 ? this.totalTokens / (this.totalDecodeMs / 1000) : this.lastTokensPerSec;
+    const m = this.m;
+    const totalAudioMs = (this.totalIngestedSamples / STT_SAMPLE_RATE) * 1000;
+    const avgTps = m.totalDecodeMs > 0 ? m.totalTokens / (m.totalDecodeMs / 1000) : m.lastTokensPerSec;
     return {
-      passes: this.passes,
-      frontloadedPasses: this.frontloadedPasses,
-      frontloadedMs: +this.frontloadedMs.toFixed(1),
-      finalizeMs: +this.finalizeMs.toFixed(1),
-      lastPassMs: +this.lastPassMs.toFixed(1),
-      lastTtftMs: +this.lastTtftMs.toFixed(1),
-      avgWordLatencyMs: this.wordLatencyCount > 0 ? +(this.wordLatencySumMs / this.wordLatencyCount).toFixed(1) : 0,
+      passes: m.passes,
+      frontloadedPasses: m.frontloadedPasses,
+      frontloadedMs: +m.frontloadedMs.toFixed(1),
+      finalizeMs: +m.finalizeMs.toFixed(1),
+      lastPassMs: +m.lastPassMs.toFixed(1),
+      lastTtftMs: +m.lastTtftMs.toFixed(1),
+      avgWordLatencyMs: m.wordLatencyCount > 0 ? +(m.wordLatencySumMs / m.wordLatencyCount).toFixed(1) : 0,
       tokensPerSec: Math.round(avgTps),
-      totalTokens: this.totalTokens,
-      meanPassMs: this.passes > 0 ? +(this.totalComputeMs / this.passes).toFixed(1) : 0,
-      maxPassMs: +this.maxPassMs.toFixed(1),
-      activeWindowSec: +(this.pcmLen / SAMPLE_RATE).toFixed(2),
-      totalAudioSec: +(this.totalIngestedSamples / SAMPLE_RATE).toFixed(2),
-      trimCount: this.trimCount,
-      cpuPercent: totalAudioMs > 0 ? +((this.totalComputeMs / totalAudioMs) * 100).toFixed(1) : 0,
-      realtimeMisses: this.realtimeMisses,
+      totalTokens: m.totalTokens,
+      meanPassMs: m.passes > 0 ? +(m.totalComputeMs / m.passes).toFixed(1) : 0,
+      maxPassMs: +m.maxPassMs.toFixed(1),
+      activeWindowSec: +(this.pcmLen / STT_SAMPLE_RATE).toFixed(2),
+      totalAudioSec: +(this.totalIngestedSamples / STT_SAMPLE_RATE).toFixed(2),
+      trimCount: m.trimCount,
+      cpuPercent: totalAudioMs > 0 ? +((m.totalComputeMs / totalAudioMs) * 100).toFixed(1) : 0,
+      realtimeMisses: m.realtimeMisses,
     };
   }
 
@@ -527,5 +511,37 @@ export class TranscriptionSession implements RecognitionSession {
     };
     this.onUpdate?.(update);
     return update;
+  }
+}
+
+/** Shared streaming helper for `Transcriber.stream()` and `WorkerTranscriber.stream()`. */
+export async function* streamAudio(
+  recognizer: SpeechTranscriber,
+  input: AudioInput,
+  options: SessionOptions = {},
+): AsyncGenerator<TranscriptUpdate, void, void> {
+  const session = recognizer.createSession(options);
+  try {
+    if (typeof (input as ReadableStream<Float32Array>).getReader === "function") {
+      const reader = (input as ReadableStream<Float32Array>).getReader();
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          const update = await session.push(value);
+          if (update) yield update;
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    } else {
+      for await (const chunk of input as AsyncIterable<Float32Array>) {
+        const update = await session.push(chunk);
+        if (update) yield update;
+      }
+    }
+    yield await session.finalize();
+  } finally {
+    await session.dispose();
   }
 }
